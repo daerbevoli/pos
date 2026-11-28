@@ -114,6 +114,7 @@ def _run_migrations():
         _drop_client_contact_unique_indexes(conn)
         _convert_timestamps_to_utc(conn)
         _rename_store_name_setting(conn)
+        _drop_removed_columns(conn)
 
 
 # PRAGMA user_version from which every stored timestamp is UTC. It lives in
@@ -190,6 +191,23 @@ def _drop_client_contact_unique_indexes(conn):
     once they're gone (and on a new database, which never gets them)."""
     for name in _DROPPED_CLIENT_INDEXES:
         conn.exec_driver_sql(f"DROP INDEX IF EXISTS {name}")
+    conn.commit()
+
+
+# Columns removed from the models. Dropped, not just left unused, when
+# NOT NULL without a default: inserts that no longer name them would fail.
+_DROPPED_COLUMNS = (
+    ("sales", "total_amount"),     # always equal to final_amount
+    ("invoices", "total_amount"),  # copied from sales.total_amount
+)
+
+
+def _drop_removed_columns(conn):
+    """Drops _DROPPED_COLUMNS from databases created before; a no-op once
+    they're gone (and on a new database, which never gets them)."""
+    for table, column in _DROPPED_COLUMNS:
+        if column in _table_columns(conn, table):
+            conn.exec_driver_sql(f"ALTER TABLE {table} DROP COLUMN {column}")
     conn.commit()
 
 

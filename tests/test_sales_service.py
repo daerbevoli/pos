@@ -46,7 +46,7 @@ def test_finalize_sale_creates_sale_and_items(db_session):
 
     assert sale.id is not None
     assert sale.status == "completed"
-    assert sale.total_amount == 20.0
+    assert sale.final_amount == 20.0
     assert sale.final_amount == 20.0
     assert sale.change_given == 5.0
     assert len(sale.items) == 1
@@ -291,7 +291,7 @@ def test_finalize_invoice_snapshots_client_and_amounts(db_session):
     assert invoice.client_city == "Brussels"
     assert invoice.client_country == "BE"
     assert invoice.full_address == "1 Main St, 1000 Brussels"
-    assert invoice.total_amount == invoice.sale.total_amount
+    assert invoice.final_amount == invoice.sale.final_amount
     assert invoice.tax_amount == pytest.approx(2.1, abs=0.01)
     assert invoice.final_amount == 12.1
     assert invoice.issued_at is not None
@@ -423,7 +423,6 @@ def test_update_sale_keeps_unsent_invoice_snapshot_in_sync(db_session):
     SalesService.update_sale(db_session, sale_id, _cart_with(_item_for(product, quantity=3)))
 
     db_session.refresh(invoice)
-    assert invoice.total_amount == 30.0
     assert invoice.final_amount == 30.0
     snapshot = json.loads(invoice.line_items_snapshot)
     assert snapshot[0]["quantity"] == 3
@@ -891,7 +890,7 @@ def test_sale_number_refuses_the_1000th_ticket_of_the_day(db_session):
     product = _make_product(db_session, stock_quantity=10)
     today = date.today().strftime("%d%m%y")
     db_session.add_all(
-        Sale(sale_number=f"S-{today}-{n:03d}", total_amount=1.0, final_amount=1.0) for n in range(1, 1000)
+        Sale(sale_number=f"S-{today}-{n:03d}", final_amount=1.0) for n in range(1, 1000)
     )
     db_session.commit()
 

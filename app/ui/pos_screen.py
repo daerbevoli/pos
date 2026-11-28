@@ -1246,7 +1246,6 @@ class POSScreen(QWidget):
                     cart=self.cart,
                     payment_method=final_method,
                     amount_tendered=total_tendered,
-                    notes="Credit note" if self.cart.is_refund else "Invoice",
                     client_id=self.client_id,
                     payment_breakdown=breakdown,
                 ).sale_id
@@ -1440,9 +1439,9 @@ class POSScreen(QWidget):
         if sale.payment_breakdown:
             self._frozen_breakdown = json.loads(sale.payment_breakdown)
         else:
-            self._frozen_breakdown = [{"method": sale.payment_method, "amount": sale.amount_tendered or 0.0}]
+            self._frozen_breakdown = [{"method": sale.payment_method, "amount": sale.final_amount + (sale.change_given or 0.0)}]
         self._frozen_change    = sale.change_given or 0.0
-        self._frozen_total     = sale.total_amount
+        self._frozen_total     = sale.final_amount
         self._show_paid_view()
         self.ticket_date.setText(format_local(sale.created_at, "%d-%m-%Y %H:%M"))
         self._refresh_cart()

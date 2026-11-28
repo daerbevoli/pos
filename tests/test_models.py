@@ -18,7 +18,6 @@ def test_category_repr_and_defaults(db_session):
     db_session.commit()
 
     assert cat.id is not None
-    assert cat.description is None
     assert cat.created_at is not None
     assert repr(cat) == "<Category Bakery>"
 
@@ -95,7 +94,7 @@ def test_product_repr(db_session):
 # ── Sale / SaleItem ──────────────────────────────────────────────────────
 
 def test_sale_defaults_and_repr(db_session):
-    sale = Sale(sale_number="S-1", total_amount=10.0, final_amount=10.0)
+    sale = Sale(sale_number="S-1", final_amount=10.0)
     db_session.add(sale)
     db_session.commit()
 
@@ -106,9 +105,9 @@ def test_sale_defaults_and_repr(db_session):
 
 
 def test_sale_number_unique(db_session):
-    db_session.add(Sale(sale_number="S-DUP", total_amount=1, final_amount=1))
+    db_session.add(Sale(sale_number="S-DUP", final_amount=1))
     db_session.commit()
-    db_session.add(Sale(sale_number="S-DUP", total_amount=2, final_amount=2))
+    db_session.add(Sale(sale_number="S-DUP", final_amount=2))
     with pytest.raises(IntegrityError):
         db_session.commit()
 
@@ -118,7 +117,7 @@ def test_sale_items_cascade_delete(db_session):
     db_session.add(p)
     db_session.commit()
 
-    sale = Sale(sale_number="S-2", total_amount=1.0, final_amount=1.0)
+    sale = Sale(sale_number="S-2", final_amount=1.0)
     db_session.add(sale)
     db_session.commit()
 
@@ -239,7 +238,7 @@ def test_client_null_optional_fields_do_not_collide(db_session):
 
 def test_invoice_relationships(db_session):
     client = Client(name="Client", vatNumber="V1", street="1 Main St", zip_code="1000", city="Brussels")
-    sale = Sale(sale_number="S-INV", total_amount=5.0, final_amount=5.0)
+    sale = Sale(sale_number="S-INV", final_amount=5.0)
     db_session.add_all([client, sale])
     db_session.commit()
 
@@ -262,7 +261,7 @@ def test_invoice_relationships(db_session):
 def test_invoice_requires_client(db_session):
     """An invoice cannot exist without a client — client_id and the
     client snapshot fields are all mandatory."""
-    sale = Sale(sale_number="S-SNAP", total_amount=1, final_amount=1)
+    sale = Sale(sale_number="S-SNAP", final_amount=1)
     db_session.add(sale)
     db_session.commit()
 
@@ -275,7 +274,7 @@ def test_invoice_snapshot_survives_client_mutation(db_session):
     """The whole point of the snapshot: once written, it must not change
     even if the live client it was copied from is later edited."""
     client = Client(name="Original Name", vatNumber="VORIG", street="Old Street", zip_code="1000", city="Old City")
-    sale = Sale(sale_number="S-SNAP2", total_amount=10.0, final_amount=10.0)
+    sale = Sale(sale_number="S-SNAP2", final_amount=10.0)
     db_session.add_all([client, sale])
     db_session.commit()
 
@@ -283,7 +282,7 @@ def test_invoice_snapshot_survives_client_mutation(db_session):
         sale_id=sale.id, client_id=client.id, invoice_number="I-SNAP2",
         client_name=client.name, client_vat_number=client.vatNumber,
         client_street=client.street, client_zip=client.zip_code, client_city=client.city,
-        total_amount=sale.total_amount, tax_amount=0.0, final_amount=sale.final_amount,
+        tax_amount=0.0, final_amount=sale.final_amount,
     )
     db_session.add(invoice)
     db_session.commit()
@@ -303,8 +302,8 @@ def test_invoice_snapshot_survives_client_mutation(db_session):
 
 def test_invoice_number_unique(db_session):
     client = Client(name="Client", vatNumber="V1", street="1 Main St", zip_code="1000", city="Brussels")
-    sale1 = Sale(sale_number="S-A", total_amount=1, final_amount=1)
-    sale2 = Sale(sale_number="S-B", total_amount=1, final_amount=1)
+    sale1 = Sale(sale_number="S-A", final_amount=1)
+    sale2 = Sale(sale_number="S-B", final_amount=1)
     db_session.add_all([client, sale1, sale2])
     db_session.commit()
 
@@ -325,7 +324,7 @@ def test_invoice_number_unique(db_session):
 
 def test_invoice_sale_id_unique_one_to_one(db_session):
     client = Client(name="Client", vatNumber="V1", street="1 Main St", zip_code="1000", city="Brussels")
-    sale = Sale(sale_number="S-ONE", total_amount=1, final_amount=1)
+    sale = Sale(sale_number="S-ONE", final_amount=1)
     db_session.add_all([client, sale])
     db_session.commit()
 

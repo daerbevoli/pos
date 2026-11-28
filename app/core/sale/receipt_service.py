@@ -255,7 +255,7 @@ def _print_totals(printer, tax_amount: float, final_amount: float):
 
 def _print_payment_breakdown(printer, sale: Sale):
     breakdown = json.loads(sale.payment_breakdown) if sale.payment_breakdown else [
-        {"method": sale.payment_method, "amount": sale.amount_tendered or sale.final_amount}
+        {"method": sale.payment_method, "amount": sale.final_amount + (sale.change_given or 0.0)}
     ]
     for entry in breakdown:
         printer.text(f"{entry['method'].capitalize():<{LABEL_COL}}{entry['amount']:>{TOTAL_COL}.2f}\n")

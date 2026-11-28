@@ -50,14 +50,11 @@ class Base(DeclarativeBase):
     pass
 
 class Category(Base):
-    """
-    Categories that hold products. Used in Z-report to find per category sale
-    """
+    """Categories that hold products. Used in Z-report to find per category sale"""
     __tablename__ = "categories"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(100), nullable=False, unique=True)
-    description = Column(Text, nullable=True)
     created_at = Column(UTCDateTime, default=utc_now)
 
     # A category had products
@@ -69,7 +66,7 @@ class Category(Base):
 
 class Promo(Base):
     """A named, dated promotion (e.g. "New Year Promo"). Its discount is
-    per product — see PromoItem — rather than one value applied uniformly
+    per product (see PromoItem) rather than one value applied uniformly
     to every product attached to it."""
     __tablename__ = "promos"
 
@@ -101,7 +98,7 @@ class Promo(Base):
 
 class PromoItem(Base):
     """One product's discount within a Promo. discount_type/discount_value
-    live here (not on Promo) so the same promo can take, say, €1 off one
+    live here so the same promo can take, say, €1 off one
     product and 20% off another. A product belongs to at most one promo at
     a time (see uq_promo_item_product)."""
     __tablename__ = "promo_items"
@@ -110,7 +107,7 @@ class PromoItem(Base):
     promo_id = Column(Integer, ForeignKey("promos.id", ondelete="CASCADE"), nullable=False)
     product_id = Column(Integer, ForeignKey("products.id"), nullable=False)
     discount_type = Column(Enum("percent", "fixed", name="promo_discount_type"), default="percent", nullable=False)
-    discount_value = Column(Float, nullable=False)   # 15 for 15%, or a euro amount for "fixed"
+    discount_value = Column(Float, nullable=False)   # 15 for 15%, or an amount for "fixed"
 
     promo = relationship("Promo", back_populates="items")
     product = relationship("Product", back_populates="promo_item")
@@ -129,13 +126,12 @@ class Product(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     barcode = Column(String(50), unique=True, nullable=True, index=True)
     name = Column(String(200), nullable=False)
-    description = Column(Text, nullable=True)
     price = Column(Float, nullable=False)                # Ignored at sale time when is_open_price is set
-    is_open_price = Column(Boolean, nullable=False, default=False)  # True = price is typed in per sale
+    is_open_price = Column(Boolean, nullable=False, default=False)          # True = price is typed in per sale
     stock_quantity = Column(Float, default=0)             # Float: weighed items sell fractional amounts
     min_stock_level = Column(Integer, default=5)          # Alert threshold
     unit = Column(String(20), default="pcs")            # pcs, kg, liter, etc.
-    tax = Column(Integer, nullable=False, default=21)    # 0, 6, 12, 21 %
+    tax = Column(Integer, nullable=False, default=21)    # 0, 6, 21, 12 %
     category_id = Column(Integer, ForeignKey("categories.id"), nullable=True)
     is_active = Column(Boolean, default=True)
     created_at = Column(UTCDateTime, default=utc_now)
@@ -151,7 +147,7 @@ class Product(Base):
         return self.stock_quantity <= self.min_stock_level
 
     @property
-    def active_promo_item(self) -> "PromoItem | None":
+    def active_promo_item(self) -> PromoItem | None:
         """This product's PromoItem if it's attached to one and that
         promo is currently running (active + within its date range)."""
         if self.promo_item and self.promo_item.promo.is_current:
@@ -167,13 +163,10 @@ class Sale(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     sale_number = Column(String(20), unique=True, nullable=False)  # e.g. "S-010127-042"
-    total_amount = Column(Float, nullable=False)
     tax_amount = Column(Float, default=0.0)
     final_amount = Column(Float, nullable=False)
     payment_method = Column(String(20), default="cash")
-    amount_tendered = Column(Float, nullable=True)     # Cash given by customer
     change_given = Column(Float, nullable=True)
-    notes = Column(Text, nullable=True)
     status = Column(Enum("completed", "refunded", name="sale_status"), default="completed")
     created_at = Column(UTCDateTime, default=utc_now)
     updated_at = Column(UTCDateTime, default=utc_now) # shows if and when sale reopened and updated
@@ -184,7 +177,7 @@ class Sale(Base):
 
     @property
     def is_refund(self) -> bool:
-        """Rung up in RF/CN mode — see SalesService._generate_sale_number()."""
+        """Rung up in RF/CN mode"""
         return self.sale_number.startswith("RF-")
 
     def __repr__(self):
@@ -282,10 +275,9 @@ class Client(Base):
         return f"<Client {self.name} {self.vatNumber}>"
 
 class NumberSequence(Base):
-    """Last number handed out in each document series — see
-    SalesService._next_number(). Stored rather than derived from existing
-    rows because numbers wrap back to 1 (after 999, for sales and invoices alike), after which "highest
-    used + 1" no longer works. S-/RF- (sales/refunds) restart at each Z
+    """Last number handed out in each document series (see SalesService._next_number()).
+    Stored rather than derived from existing rows because numbers wrap back to 1 (after 999, for sales and invoices),
+    after which "highest used + 1" no longer works. S-/RF- (sales/refunds) restart at each Z
     report; I-/CN- (invoices/credit notes) run on across Z reports."""
     __tablename__ = "number_sequences"
 
@@ -308,15 +300,15 @@ class ZReport(Base):
     vat_breakdown = Column(Text, nullable=True)      # JSON: {"0": {"base":.., "tax":..}, "6": {...}, "21": {...}}
     category_breakdown = Column(Text, nullable=True)
     payment_breakdown = Column(Text, nullable=True)  # JSON: [{"method": "cash", "amount": ..}, ...]
-    discounts = Column(Text, nullable=True)  # JSON: {"manual": .., "promo": ..}
-    mistakes = Column(Text, nullable=True)   # JSON: [{"name", "quantity", "unit", "amount"}, ...] — lines voided on reopened sales
+    discounts = Column(Text, nullable=True)          # JSON: {"manual": .., "promo": ..}
+    mistakes = Column(Text, nullable=True)           # JSON: [{"name", "quantity", "unit", "amount"}, ...], lines voided on reopened sales
 
     def __repr__(self):
         return f"<ZReport {self.report_number} €{self.final_amount:.2f}>"
 
 
 class OpenTicket(Base):
-    """Crash-recovery snapshot of one V-tab's in-progress cart —
+    """Crash-recovery snapshot of one V-tab's in-progress cart
     upserted on every cart mutation while the ticket isn't finished yet
     (see POSScreen._autosave_open_ticket()), and dropped once it's paid
     or explicitly cleared, since a real Sale row then covers it.
@@ -347,10 +339,8 @@ class Invoice(Base):
     client_street = Column(String, nullable=False)
     client_zip = Column(String, nullable=False)
     client_city = Column(String, nullable=False)
-    # ISO code (Client.country), e.g. "BE" — decides the VAT treatment and
-    # the partner's country in the ERP.
+    # the partner's country in the ERP in ISO
     client_country = Column(String, nullable=False, default=BELGIUM, server_default=text(f"'{BELGIUM}'"))
-    total_amount = Column(Float, nullable=True)
     tax_amount = Column(Float, nullable=True)
     final_amount = Column(Float, nullable=True)
     line_items_snapshot = Column(Text, nullable=True)  # JSON; same shape as Sale.cart_snapsho
@@ -368,7 +358,7 @@ class Invoice(Base):
 
     @property
     def full_address(self) -> str:
-        """Single-line display address for receipts, frozen at issue time —
+        """Single-line display address for receipts, frozen at issue time
         see the class docstring above on why this snapshot isn't derived
         live from `client`."""
         return f"{self.client_street}, {self.client_zip} {self.client_city}".strip(", ")

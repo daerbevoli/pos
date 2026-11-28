@@ -197,8 +197,8 @@ def test_migrations_add_and_backfill_invoice_change(monkeypatch):
             "INSERT INTO clients (id, name, street, zip_code, city, country, vatNumber, is_active) "
             "VALUES (1, 'C', 's', '1000', 'Brussels', 'BE', 'V1', 1)")
         conn.exec_driver_sql(
-            "INSERT INTO sales (id, sale_number, total_amount, final_amount, change_given) "
-            "VALUES (1, 'S-1', 1.25, 1.25, 0.75)")
+            "INSERT INTO sales (id, sale_number, final_amount, change_given) "
+            "VALUES (1, 'S-1', 1.25, 0.75)")
         for invoice_id, sale_id in ((1, 1), (2, None)):
             conn.exec_driver_sql(
                 "INSERT INTO invoices (id, sale_id, client_id, invoice_number, client_name, "
@@ -213,6 +213,26 @@ def test_migrations_add_and_backfill_invoice_change(monkeypatch):
     with engine.connect() as conn:
         rows = conn.exec_driver_sql("SELECT id, change_given FROM invoices ORDER BY id").fetchall()
     assert rows == [(1, 0.75), (2, None)]
+
+
+def test_drop_removed_columns(monkeypatch):
+    """An older sales table still has total_amount NOT NULL; it's dropped so
+    a sale saved without it isn't refused."""
+    engine = _memory_engine()
+    Base.metadata.create_all(engine)
+    with engine.connect() as conn:
+        for table in ("sales", "invoices"):
+            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN total_amount FLOAT NOT NULL DEFAULT 0")
+        conn.commit()
+    monkeypatch.setattr(database, "ENGINE", engine)
+
+    database._run_migrations()
+    database._run_migrations()  # idempotent
+
+    with engine.connect() as conn:
+        for table in ("sales", "invoices"):
+            assert "total_amount" not in database._table_columns(conn, table)
+        conn.exec_driver_sql("INSERT INTO sales (sale_number, final_amount) VALUES ('S-1', 1.0)")
 
 
 def test_column_migration_skips_missing_table(monkeypatch):

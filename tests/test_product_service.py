@@ -230,10 +230,9 @@ def test_change_stock_nonexistent_product_returns_none(db_session):
 # ── Categories ───────────────────────────────────────────────────────────
 
 def test_create_category(db_session):
-    cat = ProductService.create_category(db_session, "Frozen", description="Cold stuff")
+    cat = ProductService.create_category(db_session, "Frozen")
     assert cat.id is not None
     assert cat.name == "Frozen"
-    assert cat.description == "Cold stuff"
 
 
 def test_get_all_categories_ordered_by_name(db_session):

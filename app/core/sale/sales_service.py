@@ -267,7 +267,6 @@ class SalesService:
         cart: Cart,
         payment_method: str = "cash",
         amount_tendered: float | None = None,
-        notes: str | None = None,
         payment_breakdown: list[dict] = None,
     ) -> Sale:
         """
@@ -278,7 +277,7 @@ class SalesService:
         if not cart.entries:
             raise ValueError("Empty cart.")
         sale = SalesService._save_new_sale(
-            session, cart, payment_method, amount_tendered, notes, payment_breakdown)
+            session, cart, payment_method, amount_tendered, payment_breakdown)
         session.commit()
         session.refresh(sale)
         logger.info("%s %s completed: %s", "Refund" if cart.is_refund else "Sale",
@@ -287,12 +286,11 @@ class SalesService:
 
     @staticmethod
     def _save_new_sale(session: Session, cart: Cart, payment_method: str, amount_tendered: float | None,
-                       notes: str | None, payment_breakdown: list[dict] | None) -> Sale:
+                       payment_breakdown: list[dict] | None) -> Sale:
         """Adds the Sale (S-/RF- numbered), its lines and their stock change,
         flushed but not committed — the caller may add an invoice first."""
         sale = Sale(
             sale_number=SalesService._generate_sale_number(session, "RF" if cart.is_refund else "S"),
-            notes=notes,
             status="completed",
         )
         SalesService._set_payment(sale, cart, payment_method, amount_tendered, payment_breakdown)
@@ -306,10 +304,8 @@ class SalesService:
                      payment_breakdown: list[dict] | None):
         """The cart's totals and snapshot, and how it was paid, onto `sale` —
         a new one or a reopened one being re-saved."""
-        sale.total_amount = cart.total
         sale.final_amount = cart.total
         sale.payment_method = payment_method
-        sale.amount_tendered = amount_tendered
         sale.change_given = (round(amount_tendered - cart.total, 2)
                              if payment_method in ("cash", "card", "mixed") and amount_tendered is not None else None)
         sale.cart_snapshot = cart.to_snapshot()
@@ -393,7 +389,6 @@ class SalesService:
     def _copy_sale(invoice: Invoice, sale: Sale):
         """Snapshots the sale's amounts, lines and payment onto the invoice,
         which outlives the sale (a Z report purges sales, not invoices)."""
-        invoice.total_amount = sale.total_amount
         invoice.tax_amount = sale.tax_amount
         invoice.final_amount = sale.final_amount
         invoice.line_items_snapshot = sale.cart_snapshot
@@ -408,7 +403,6 @@ class SalesService:
         cart: Cart,
         payment_method: str = "cash",
         amount_tendered: float = None,
-        notes: str = None,
         payment_breakdown: list[dict] = None,
         client_id: int = None,
     ) -> Sale:
@@ -454,8 +448,6 @@ class SalesService:
         session.flush()
 
         SalesService._set_payment(sale, cart, payment_method, amount_tendered, payment_breakdown)
-        if notes:
-            sale.notes = notes
 
         sale.tax_amount = SalesService._add_sale_items(session, sale, cart)
         sale.updated_at = utc_now()
@@ -519,7 +511,6 @@ class SalesService:
         cart: Cart,
         payment_method: str = "cash",
         amount_tendered: float = None,
-        notes: str = None,
         client_id: int = None,
         payment_breakdown: list[dict] = None,
     ) -> Invoice:
@@ -536,7 +527,7 @@ class SalesService:
         SalesService._check_invoice_total(cart)
 
         sale = SalesService._save_new_sale(
-            session, cart, payment_method, amount_tendered, notes, payment_breakdown)
+            session, cart, payment_method, amount_tendered, payment_breakdown)
         invoice = SalesService._new_invoice(session, sale, client)
         session.add(invoice)
         session.commit()

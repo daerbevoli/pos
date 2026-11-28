@@ -297,12 +297,12 @@ class ProductService:
         )
 
     @staticmethod
-    def create_category(session: Session, name: str, description: str = None) -> Category | None:
+    def create_category(session: Session, name: str) -> Category | None:
         """Create a category. Returns None if the name is blank or already taken."""
         name = name.strip()
         if not name or ProductService._category_by_name(session, name):
             return None
-        cat = Category(name=name, description=description)
+        cat = Category(name=name)
         session.add(cat)
         session.commit()
         session.refresh(cat)
