@@ -238,13 +238,13 @@ class ArticleDetailPanel(QFrame):
         self.promo_display = PickerDisplay(self._promo_name)
 
         rows_spec = [
+            ("Name *", self.name, None),
+            ("Category", self.category_display, "category"),
+            ("Tax *", self.tax_display, "tax"),
+            ("Unit *", self.unit_display, "unit"),
+            ("Selling Price *", self.price, None),
             ("Barcode",          self.barcode,          None),
-            ("Name *",           self.name,             None),
-            ("Selling Price *",  self.price,            None),
-            ("Tax *",              self.tax_display,    "tax"),
             ("Stock Quantity",   self.stock,            None),
-            ("Unit *",             self.unit_display,   "unit"),
-            ("Category",         self.category_display, "category"),
             ("Promo",            self.promo_display,    None),
         ]
 
@@ -556,7 +556,7 @@ class ArticleDetailPanel(QFrame):
         self._active_status_label.setText("Active")
         self._title_label.setText("New article")
         self._set_edit_mode(True)
-        self.barcode.setFocus()
+        self.name.setFocus()
 
     def _start_edit(self):
         if self.current_product_id is None or self._mode != "display":
@@ -570,7 +570,7 @@ class ArticleDetailPanel(QFrame):
         self._mode = "edit"
         self._title_label.setText("Modify article")
         self._set_edit_mode(True)
-        self.barcode.setFocus()
+        self.name.setFocus()
 
     def _validate(self) -> bool:
         if not self.name.text().strip():
