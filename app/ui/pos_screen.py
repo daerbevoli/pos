@@ -839,6 +839,13 @@ class POSScreen(QWidget):
         if self.cart_input.text():
             self.cart_input.setText(self.cart_input.text()[:-1])
             return
+        if self._barcode_entry_mode:
+            # Check barcode first
+            quantity = self._barcode_entry_quantity
+            self._cancel_barcode_entry()
+            if quantity:
+                self.cart_input.setText(quantity)
+            return
         if self.sale_finished:
             return
         if not self.cart.entries:

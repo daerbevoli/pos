@@ -479,6 +479,42 @@ def test_remove_selected_backspaces_input_text_first(screen):
     assert screen.cart_input.text() == "12"
 
 
+def test_remove_selected_in_manual_barcode_entry_edits_barcode_before_cart(screen):
+    pid, barcode, _ = _add_product(barcode="999")
+    _scan(screen, barcode)
+    screen._on_ticket_text("3")
+    screen._open_barcode()  # "3" stashed as the quantity
+    screen._on_ticket_text("12")
+
+    screen._remove_selected()
+    screen._remove_selected()
+    assert screen.cart_input.text() == ""
+    assert screen._barcode_entry_mode is True
+
+    screen._remove_selected()  # leaves barcode entry, quantity comes back
+    assert screen._barcode_entry_mode is False
+    assert screen.cart_input.text() == "3"
+    assert len(screen.cart.entries) == 1
+
+    screen._remove_selected()  # backspaces the quantity
+    assert screen.cart_input.text() == ""
+    assert len(screen.cart.entries) == 1
+
+    screen._remove_selected()  # only now the cart line goes
+    assert screen.cart.entries == []
+
+
+def test_remove_selected_right_after_barcode_button_keeps_cart(screen):
+    pid, barcode, _ = _add_product(barcode="999")
+    _scan(screen, barcode)
+    screen._open_barcode()
+
+    screen._remove_selected()
+    assert screen._barcode_entry_mode is False
+    assert screen.cart_input.placeholderText() == ""
+    assert len(screen.cart.entries) == 1
+
+
 def test_remove_selected_removes_cart_item_without_prior_sale(screen):
     pid, barcode, _ = _add_product(barcode="999")
     _scan(screen, barcode)
