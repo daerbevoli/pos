@@ -22,6 +22,7 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QMessageBox,
     QPushButton,
+    QSpinBox,
     QTabWidget,
     QVBoxLayout,
     QWidget,
@@ -295,6 +296,17 @@ class SettingsScreen(QWidget):
         label_form.addRow("", label_test_btn)
         printers_row.addWidget(label_group)
 
+        # ── Customer display ─────────────────────────────────────────────────
+        display_group = QGroupBox("Customer Display")
+        display_form = QFormLayout(display_group)
+        self.display_size = QSpinBox()
+        self.display_size.setRange(30, 200)
+        self.display_size.setSingleStep(10)
+        self.display_size.setSuffix(" %")
+        self.display_size.setToolTip("Text size on the customer display, on top of fitting it to its screen")
+        display_form.addRow("Size:", self.display_size)
+        printers_row.addWidget(display_group)
+
         # ── ERP ─────────────────────────────────────────────
         erp_group = QGroupBox("ERP Information")
         erp_form = QFormLayout(erp_group)
@@ -387,6 +399,7 @@ class SettingsScreen(QWidget):
         self.receipt_product.setText(s.get("receipt_printer_product_id", ""))
         self.label_vendor.setText(s.get("label_printer_vendor_id", ""))
         self.label_product.setText(s.get("label_printer_product_id", ""))
+        self.display_size.setValue(int(s.get("customer_display_size_pct", "100")))
         self.erp_url.setText(s.get("erp_url", ""))
         self.erp_db.setText(s.get("erp_db", ""))
         self.erp_api_key.setText(s.get("erp_api_key", ""))
@@ -630,6 +643,7 @@ class SettingsScreen(QWidget):
             SettingsService.set(session, "receipt_printer_product_id", self.receipt_product.text())
             SettingsService.set(session, "label_printer_vendor_id", self.label_vendor.text())
             SettingsService.set(session, "label_printer_product_id", self.label_product.text())
+            SettingsService.set(session, "customer_display_size_pct", str(self.display_size.value()))
             SettingsService.set(session, "erp_url", self.erp_url.text().strip().rstrip("/"))
             SettingsService.set(session, "erp_db", self.erp_db.text().strip())
             SettingsService.set(session, "erp_api_key", self.erp_api_key.text().strip())

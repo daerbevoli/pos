@@ -36,6 +36,7 @@ from PyQt6.QtWidgets import (
 )
 
 from app.constants import (
+    CART_CELL_PADDING,
     CART_INFO_BAR_HEIGHT,
     CART_ROW_HEIGHT,
     COLOR_ROW_CHANGE,
@@ -101,17 +102,18 @@ def _cart_font(bold: bool) -> QFont:
     font.setBold(bold)
     return font
 
-def size_cart_columns(table: QTableWidget):
+def size_cart_columns(table: QTableWidget, font: QFont | None = None, padding: int = CART_CELL_PADDING):
     """Qty, price and total get fixed widths that already fit a refund's minus
     sign, so a negative line doesn't resize the columns; the description
-    stretches over the rest. Shared by the POS cart and the customer display."""
+    stretches over the rest. Shared by the POS cart and the customer display,
+    which passes its scaled bold cart font and cell padding."""
     header = table.horizontalHeader()
     header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-    metrics = QFontMetrics(_cart_font(bold=True))
+    metrics = QFontMetrics(font or _cart_font(bold=True))
     # Up to 1000 in each column. shortcut: anything wider is elided, widen a sample if a shop needs more.
     for column, widest in ((0, "-1000"), (2, "1000.00/kg"), (3, "-1000.00")):
         header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
-        table.setColumnWidth(column, metrics.horizontalAdvance(widest) + 12 + 4)  # 12px = cell padding in main.qss
+        table.setColumnWidth(column, metrics.horizontalAdvance(widest) + 2 * padding + 4)  # padding = cartTable::item in main.qss
 
 
 def align_cart_cell(cell: QTableWidgetItem, column: int):

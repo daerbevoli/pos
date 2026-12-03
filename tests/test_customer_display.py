@@ -6,12 +6,23 @@ Covers row mirroring, light/dark (frozen) styling, the running-total vs.
 paid footer, header/client mirroring across V-tabs, the clock tick, and
 showing/hiding it (Settings button, second monitor).
 """
+import re
+from pathlib import Path
+
 import pytest
 from PyQt6.QtCore import QRect
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QAbstractItemView, QMessageBox
 
+from app.constants import (
+    CART_CELL_PADDING,
+    CART_ROW_HEIGHT,
+    FONT_SIZE_CART,
+    FONT_SIZE_CLIENT_BAR,
+    FONT_SIZE_TICKET_BAR,
+)
 from app.constants.screens import SCREENS
+from app.core.settings_service import SettingsService
 from app.ui.customer_display import CustomerDisplay
 from app.ui.main_window import MainWindow
 from app.core.client.client_service import ClientService
@@ -81,7 +92,46 @@ def test_rows_match_the_cart_table(pos, display):
         src, dst = pos.cart_table.item(r, 0), display.cart_table.item(r, 0)
         assert dst.background() == src.background()
         assert dst.font().bold() == src.font().bold()
-        assert display.cart_table.rowHeight(r) == pos.cart_table.rowHeight(r)
+        assert (display.cart_table.rowHeight(r) == display._row_height) == (pos.cart_table.rowHeight(r) > 3)
+
+
+def test_scales_to_its_window_height_and_size_setting(display):
+    """POS pixel sizes are for a 768 px tall window: a 512 px tall display
+    (e.g. 1024x768 at 150 % Windows scaling) gets 2/3 of them."""
+    display.show()  # a hidden widget gets its resize events only once shown
+    display.resize(1024, 768)
+    assert display._fonts[False].pixelSize() == FONT_SIZE_CART
+    assert display._row_height == CART_ROW_HEIGHT
+    display.resize(683, 512)
+    assert display._fonts[False].pixelSize() == round(FONT_SIZE_CART * 2 / 3)
+    assert display._row_height == round(CART_ROW_HEIGHT * 2 / 3)
+    display.resize(1024, 768)
+    with get_session() as session:
+        SettingsService.set(session, "customer_display_size_pct", "50")
+    display.reload_size()
+    assert display._fonts[False].pixelSize() == round(FONT_SIZE_CART / 2)
+
+
+def test_portrait_screen_scales_by_its_width(display):
+    """768x1366 portrait: width is the tight side (768/1024), not height."""
+    display.show()
+    display.resize(768, 1366)
+    assert display._fonts[False].pixelSize() == round(FONT_SIZE_CART * 0.75)
+
+
+@pytest.mark.parametrize("selector, prop, value", [
+    ("QLabel#ticketTitle", "font-size", FONT_SIZE_TICKET_BAR),
+    ("QLabel#ticketDate", "font-size", FONT_SIZE_TICKET_BAR),
+    ("QLineEdit#cartInput", "font-size", FONT_SIZE_TICKET_BAR),
+    ("QLabel#ticketTotalLbl", "font-size", FONT_SIZE_TICKET_BAR),
+    ("QLabel#clientLabel", "font-size", FONT_SIZE_CLIENT_BAR),
+    ("QTableWidget#cartTable::item", "padding", CART_CELL_PADDING),
+])
+def test_scaled_constants_match_main_qss(selector, prop, value):
+    """The customer display scales copies of these main.qss values."""
+    qss = (Path(__file__).parent.parent / "resources/styles/main.qss").read_text(encoding="utf-8")
+    block = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", qss).group(1)
+    assert re.search(rf"{prop}:\s*{value}px", block), f"{selector} {prop} in main.qss != {value}px"
 
 
 def test_display_rows_mark_divider_and_payment_rows(pos, display):

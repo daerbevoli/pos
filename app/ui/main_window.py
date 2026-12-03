@@ -182,6 +182,7 @@ class MainWindow(QMainWindow):
         self.settings_screen.customer_display_requested.connect(
             lambda: self.customer_display.toggle(self)
         )
+        self.settings_screen.settings_saved.connect(self.customer_display.reload_size)
 
         root.addWidget(self.stack, stretch=1)
 
