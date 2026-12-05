@@ -23,14 +23,14 @@ from app.utils.clock import format_local
 
 logger = logging.getLogger(__name__)
 
-LINE_WIDTH = 48  # 80mm paper at font A (12x24 dots -> 576px / 12)
-USB_WRITE_TIMEOUT_MS = 5000 # printer timeout
-DRAWER_PIN = 2  # 2 = connector pin 2 (common default), 5 = connector pin 5
-LOGO_MAX_WIDTH_PX = 576  # 80mm paper at 203dpi
+LINE_WIDTH = 48                 # 80mm paper at font A (12x24 dots -> 576px / 12)
+USB_WRITE_TIMEOUT_MS = 5000     # printer timeout
+DRAWER_PIN = 2                  # 2 = connector pin 2 (common default), 5 = connector pin 5
+LOGO_MAX_WIDTH_PX = 576         # 80mm paper at 203dpi
 
 QTY_COL = 5
 NAME_COL = 23
-UNIT_COL = 9    # unit price ("Price" column)
+UNIT_COL = 9                    # unit price ("Price" column)
 TOTAL_COL = LINE_WIDTH - QTY_COL - NAME_COL - UNIT_COL  # line total ("Total" column)
 LABEL_COL = QTY_COL + NAME_COL + UNIT_COL  # summary rows (TOTAL, VAT, payments) span the first 3 columns
 

@@ -277,7 +277,7 @@ class SettingsScreen(QWidget):
         test_btn = QPushButton("Test Print")
         test_btn.clicked.connect(self._test_print)
         printer_form.addRow("", test_btn)
-        printers_row.addWidget(printer_group)
+        printers_row.addWidget(printer_group, 1)
 
         # ── Label printer config ─────────────────────────────────────────────
         label_group = QGroupBox("Label Printer (USB)")
@@ -294,7 +294,7 @@ class SettingsScreen(QWidget):
         label_test_btn = QPushButton("Test Print")
         label_test_btn.clicked.connect(self._test_print_label)
         label_form.addRow("", label_test_btn)
-        printers_row.addWidget(label_group)
+        printers_row.addWidget(label_group, 1)
 
         # ── Customer display ─────────────────────────────────────────────────
         display_group = QGroupBox("Customer Display")
@@ -305,7 +305,7 @@ class SettingsScreen(QWidget):
         self.display_size.setSuffix(" %")
         self.display_size.setToolTip("Text size on the customer display, on top of fitting it to its screen")
         display_form.addRow("Size:", self.display_size)
-        printers_row.addWidget(display_group)
+        printers_row.addWidget(display_group, 1)
 
         # ── ERP ─────────────────────────────────────────────
         erp_group = QGroupBox("ERP Information")
