@@ -183,6 +183,9 @@ class MainWindow(QMainWindow):
             lambda: self.customer_display.toggle(self)
         )
         self.settings_screen.settings_saved.connect(self.customer_display.reload_size)
+        # Monitors plugged in / unplugged while running: see _on_screen_added/_removed.
+        QApplication.instance().screenAdded.connect(self._on_screen_added)
+        QApplication.instance().screenRemoved.connect(self._on_screen_removed)
 
         root.addWidget(self.stack, stretch=1)
 
@@ -191,13 +194,33 @@ class MainWindow(QMainWindow):
         self._refresh_salesperson()
 
     def showEvent(self, event):
-        """Open the customer display on a second monitor, if one is connected —
-        only now is it known which screen the main window landed on."""
+        """Open the customer display on a second monitor, if one is connected"""
         super().showEvent(event)
         if not self.customer_display.isVisible():
-            screen = CustomerDisplay.secondary_screen(self)
-            if screen is not None:
-                self.customer_display.show_on(screen)
+            self._open_customer_display()
+
+    def _open_customer_display(self):
+        screen = CustomerDisplay.secondary_screen(self)
+        if screen is not None:
+            self.customer_display.show_on(screen)
+
+    def _on_screen_added(self, _screen):
+        """A monitor was connected (e.g. the customer screen switched on after
+        the POS started): open the display on it. Also moves a display opened
+        as a normal window on the main screen (no second monitor at the time)."""
+        if not self.isVisible():
+            return  # showEvent does it once the main window appears
+        display = self.customer_display
+        if display.isVisible() and display.screen() is not self.screen():
+            return  # already on a monitor of its own
+        self._open_customer_display()
+
+    def _on_screen_removed(self, screen):
+        """A monitor was disconnected. Qt emits this before moving that screen's
+        windows to another one, so hide the display now rather than let it land
+        full screen over the POS. _on_screen_added brings it back."""
+        if self.customer_display.isVisible() and self.customer_display.screen() is screen:
+            self.customer_display.hide()
 
     # ── Salesperson ───────────────────────────────────────────────────────────
 

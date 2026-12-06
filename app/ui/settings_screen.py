@@ -111,10 +111,10 @@ class SettingsScreen(QWidget):
         catalog_row.addLayout(promos_col, 1)
 
         self.tabs.addTab(catalog_tab, "Catalog")
-        self.tabs.addTab(printers_tab, "Printers")
+        self.tabs.addTab(printers_tab, "Connections")
         self.tabs.addTab(erp_tab, "ERP")
         self.tabs.addTab(general_tab, "General")
-        self.tabs.addTab(update_tab, "Update")
+        self.tabs.addTab(update_tab, "Version")
         self.log_panel = LogPanel()
         self.tabs.addTab(self.log_panel, "Logs")
 

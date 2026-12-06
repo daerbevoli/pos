@@ -286,7 +286,7 @@ def ready_update(monkeypatch, tmp_path):
 
 def test_update_tab_is_admin_only(window):
     tabs = window.settings_screen.tabs
-    update_tab = next(tabs.widget(i) for i in range(tabs.count()) if tabs.tabText(i) == "Update")
+    update_tab = next(tabs.widget(i) for i in range(tabs.count()) if tabs.tabText(i) == "Version")
     assert not update_tab.isEnabled()
     window.settings_screen._admin()
     assert update_tab.isEnabled()

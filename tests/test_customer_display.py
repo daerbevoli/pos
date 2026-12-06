@@ -358,6 +358,77 @@ def test_settings_button_toggles_display(window, display, monkeypatch):
     assert not display.isVisible()
 
 
+# ── Monitors connected / disconnected while running ──────────────────────
+
+def test_opens_when_a_monitor_is_connected_later(window, display, monkeypatch):
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: None))
+    window.show()
+    assert not display.isVisible()
+
+    other = object()
+    shown_on = []
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: other))
+    monkeypatch.setattr(display, "show_on", shown_on.append)
+    window._on_screen_added(other)
+    assert shown_on == [other]
+
+
+def test_monitor_connected_before_main_window_is_shown_is_left_to_show_event(window, display, monkeypatch):
+    shown_on = []
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: object()))
+    monkeypatch.setattr(display, "show_on", shown_on.append)
+    window._on_screen_added(object())
+    assert shown_on == []
+
+
+def test_windowed_display_on_main_screen_moves_to_a_connected_monitor(window, display, monkeypatch):
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: None))
+    window.show()
+    display.toggle(window)  # no second monitor: opens as a normal window
+    monkeypatch.setattr(display, "screen", lambda: window.screen())
+
+    other = object()
+    shown_on = []
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: other))
+    monkeypatch.setattr(display, "show_on", shown_on.append)
+    window._on_screen_added(other)
+    assert shown_on == [other]
+
+
+def test_display_already_on_its_own_monitor_is_left_alone(window, display, monkeypatch):
+    monkeypatch.setattr(CustomerDisplay, "secondary_screen", staticmethod(lambda mw: None))
+    window.show()
+    display.show()
+    monkeypatch.setattr(display, "screen", lambda: object())  # not the main window's screen
+
+    shown_on = []
+    monkeypatch.setattr(display, "show_on", shown_on.append)
+    window._on_screen_added(object())
+    assert shown_on == []
+
+
+def test_hidden_when_its_monitor_is_disconnected(window, display, monkeypatch):
+    customer_screen = object()
+    display.show()
+    monkeypatch.setattr(display, "screen", lambda: customer_screen)
+    window._on_screen_removed(customer_screen)
+    assert not display.isVisible()
+
+
+def test_stays_when_another_monitor_is_disconnected(window, display, monkeypatch):
+    display.show()
+    monkeypatch.setattr(display, "screen", lambda: object())
+    window._on_screen_removed(object())
+    assert display.isVisible()
+
+
+def test_connected_to_the_apps_screen_signals(window, display, monkeypatch):
+    display.show()
+    monkeypatch.setattr(display, "screen", lambda: window.screen())
+    QGuiApplication.instance().screenRemoved.emit(window.screen())
+    assert not display.isVisible()
+
+
 def test_display_is_a_separate_window_owned_by_main_window(window, display):
     assert display.isWindow()
     assert display.parent() is window
