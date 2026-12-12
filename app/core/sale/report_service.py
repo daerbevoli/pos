@@ -161,12 +161,14 @@ def invoice_category_breakdown(session: Session, invoices) -> dict:
 
 def _discounts_and_mistakes(sales) -> tuple[dict, list[dict]]:
     """Read off each sale's cart_snapshot (the receipt as printed):
-    discounts split into manual vs promo, and "mistakes" — lines voided on
-    a reopened sale / unsent invoice (reversal lines). Refund-mode and
-    credit-note lines are ordinary negative-quantity items, not reversals,
-    so they never count as mistakes; nor does a reversal on a reopened
-    refund (RF-) — its effect on revenue is already in the refund's own
-    re-saved totals. A mistake's qty/amount are those of the line it voided."""
+    discounts split into manual vs promo, and "mistakes": on a sale (not a
+    refund) every line that takes money off, i.e. a reversal voiding a line
+    of a reopened sale / unsent invoice, or a negative-quantity line rung up
+    directly. Voiding a negative line cancels it out, so neither that line
+    nor its (positive) reversal counts. Refund-mode and credit-note lines
+    never count, nor does a reversal on a reopened refund (RF-): their
+    effect on revenue is already in the refund's own totals. A mistake's
+    qty/amount are the positive amounts taken off."""
     discounts = {"manual": 0.0, "promo": 0.0}
     mistakes = []
     for sale in sales:
@@ -180,8 +182,8 @@ def _discounts_and_mistakes(sales) -> tuple[dict, list[dict]]:
             kind = raw.get("type")
             if kind == "discount":
                 discounts["promo" if raw.get("is_promo") else "manual"] += raw.get("amount", 0.0)
-            elif (kind == "item" and raw.get("is_reversal") and raw.get("quantity") is not None
-                  and not sale.is_refund):
+            elif (kind == "item" and not sale.is_refund and raw.get("quantity") is not None
+                  and raw["quantity"] < 0 and not raw.get("has_reversal")):
                 qty = -raw["quantity"]
                 mistakes.append({
                     "name": raw.get("product_name", ""),

@@ -197,7 +197,6 @@ class POSScreen(QWidget):
         self._invoice_send_in_progress = False  # an InvoiceSendWorker is running; Send invoice is ignored until it finishes
 
         self.overlay = TapToDismissOverlay(self)
-        self._load_settings()
         self._build_ui()
         self._start_time_display()
         restored_slots = self._restore_open_tickets()
@@ -208,6 +207,7 @@ class POSScreen(QWidget):
 
     @property
     def cart_active(self) -> bool:
+        """True if cart has entries on client label."""
         return bool(self.cart.entries) or self.is_invoice
 
     @property
@@ -229,12 +229,6 @@ class POSScreen(QWidget):
         return False
 
     # ── Setup ────────────────────────────────────────────────────────────
-    def _load_settings(self):
-        with get_session() as session:
-            settings = SettingsService.get_all(session)
-        self.currency     = settings.get("currency_symbol", "€")
-        self.cashier_name = settings.get("cashier_name", "Cashier")
-
     def _build_ui(self):
         root = QVBoxLayout(self)
         root.setContentsMargins(2, 2, 2, 2)
@@ -268,12 +262,13 @@ class POSScreen(QWidget):
 
     # ── Left: ticket header + cart table ────────────────────────────────
     def _build_ticket_panel(self):
+        # Top to bottom: header, client bar, cart table, input row.
         col = QVBoxLayout()
         col.setSpacing(SPACING_XS)
 
+        # ── Header: "V n" title on the left, date on the right ──
         self.header_widget = QWidget()
         self.header_widget.setObjectName("header")
-
         header_layout = QHBoxLayout(self.header_widget)
         header_layout.setContentsMargins(8, 4, 8, 4)
 
@@ -285,9 +280,16 @@ class POSScreen(QWidget):
         header_layout.addWidget(self.ticket_title)
         header_layout.addStretch()
         header_layout.addWidget(self.ticket_date)
-
         col.addWidget(self.header_widget)
 
+        # ── Client bar: hidden until a client is attached to the ticket ──
+        self.client_label = QLabel("")
+        self.client_label.setObjectName("clientLabel")
+        self.client_label.setMinimumHeight(CART_INFO_BAR_HEIGHT)
+        self.client_label.hide()
+        col.addWidget(self.client_label)
+
+        # ── Cart table: one row per receipt entry ──
         self.cart_table = TicketTable(0, 4)
         self.cart_table.setObjectName("cartTable")
         self.cart_table.setHorizontalHeaderLabels(["Qty", "Description", "Price", "Total"])
@@ -303,25 +305,16 @@ class POSScreen(QWidget):
         self.cart_table.setVerticalScrollMode(QTableWidget.ScrollMode.ScrollPerPixel)
         self.cart_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
 
-        self.client_label = QLabel("")
-        self.client_label.setObjectName("clientLabel")
-        self.client_label.setMinimumHeight(CART_INFO_BAR_HEIGHT)
-        self.client_label.hide()
-        col.addWidget(self.client_label)
-
+        # The table has keyboard focus: typing, scans and Enter/Backspace all arrive here.
         self.cart_table.backspace_pressed.connect(self._remove_selected)
         self.cart_table.enter_pressed.connect(self._on_barcode_enter)
         self.cart_table.text_entered.connect(self._on_ticket_text)
         self.cart_table.barcode_scanned.connect(self._on_barcode_scan)
         self.cart_table.itemSelectionChanged.connect(self.emit_display)
-
         col.addWidget(self.cart_table, stretch=1)
 
-        self.ticket_total_lbl = QLabel("")
-        self.ticket_total_lbl.setObjectName("ticketTotalLbl")
-        self.ticket_total_lbl.setMinimumHeight(CART_INFO_BAR_HEIGHT)
-        self.ticket_total_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-
+        # ── Input row: [cart input | payment footer] stack + ticket total ──
+        # Cart input: shows what is being typed (amount or barcode).
         self.cart_input = QLineEdit()
         self.cart_input.setObjectName("cartInput")
         self.cart_input.setMinimumHeight(CART_INFO_BAR_HEIGHT)
@@ -336,32 +329,42 @@ class POSScreen(QWidget):
         self._barcode_validator = QRegularExpressionValidator(QRegularExpression(r'[0-9]{0,15}'), self)
         self.cart_input.setValidator(self._amount_validator)
 
+        # Payment footer: replaces the cart input once the ticket is paid (total left, change right).
         self.payment_footer = QWidget()
         self.payment_footer.setObjectName("paymentFooter")
         self.payment_footer.setMinimumHeight(CART_INFO_BAR_HEIGHT)
-        _fl = QHBoxLayout(self.payment_footer)
-        _fl.setContentsMargins(5, 2, 5, 2)
-        self.footer_total_lbl  = QLabel()
-        self.footer_change_lbl = QLabel()
-        _footer_font = QFont()
-        _footer_font.setBold(True)
-        _footer_font.setPixelSize(FONT_SIZE_PAID_FOOTER)
-        self.footer_total_lbl.setFont(_footer_font)
-        self.footer_change_lbl.setFont(_footer_font)
-        self.footer_total_lbl.setObjectName("footerTotalLabel")
-        self.footer_change_lbl.setObjectName("footerChangeLabel")
-        _fl.addWidget(self.footer_total_lbl)
-        _fl.addStretch()
-        _fl.addWidget(self.footer_change_lbl)
+        footer_layout = QHBoxLayout(self.payment_footer)
+        footer_layout.setContentsMargins(5, 2, 5, 2)
 
+        footer_font = QFont()
+        footer_font.setBold(True)
+        footer_font.setPixelSize(FONT_SIZE_PAID_FOOTER)
+        self.footer_total_lbl = QLabel()
+        self.footer_total_lbl.setObjectName("footerTotalLabel")
+        self.footer_total_lbl.setFont(footer_font)
+        self.footer_change_lbl = QLabel()
+        self.footer_change_lbl.setObjectName("footerChangeLabel")
+        self.footer_change_lbl.setFont(footer_font)
+
+        footer_layout.addWidget(self.footer_total_lbl)
+        footer_layout.addStretch()
+        footer_layout.addWidget(self.footer_change_lbl)
+
+        # Stack: page 0 = cart input, page 1 = payment footer.
         self.input_stack = QStackedWidget()
         self.input_stack.addWidget(self.cart_input)
         self.input_stack.addWidget(self.payment_footer)
 
-        self.input_row = QHBoxLayout()
-        self.input_row.addWidget(self.input_stack, stretch=1)
-        self.input_row.addWidget(self.ticket_total_lbl)
-        col.addLayout(self.input_row)
+        # Ticket total: always visible, right of the stack.
+        self.ticket_total_lbl = QLabel("")
+        self.ticket_total_lbl.setObjectName("ticketTotalLbl")
+        self.ticket_total_lbl.setMinimumHeight(CART_INFO_BAR_HEIGHT)
+        self.ticket_total_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+
+        input_row = QHBoxLayout()
+        input_row.addWidget(self.input_stack, stretch=1)
+        input_row.addWidget(self.ticket_total_lbl)
+        col.addLayout(input_row)
 
         return col
 
@@ -374,30 +377,29 @@ class POSScreen(QWidget):
         grid = QGridLayout()
         grid.setSpacing(SPACING_XS)
 
-        self.btn_left          = FunctionButton("←", "navBtn")
-        self.btn_right         = FunctionButton("→", "navBtn")
-        self.btn_reopen        = FunctionButton("Reopen\nticket", "secFunc")
-        self.btn_print_ticket  = FunctionButton("Print\nticket", "secFunc")
-        self.btn_send_invoice  = FunctionButton("Send\ninvoice", "secFunc")
-        self.btn_error         = FunctionButton("Error", "errorBtn")
+        self.btn_left           = FunctionButton("←", "navBtn")
+        self.btn_right          = FunctionButton("→", "navBtn")
+        self.btn_up             = FunctionButton("↑", "navBtn")
+        self.btn_down           = FunctionButton("↓", "navBtn")
+        self.btn_plus           = FunctionButton("+", "navBtn")
+        self.btn_minus          = FunctionButton("-", "navBtn")
 
-        self.btn_up    = FunctionButton("↑", "navBtn")
-        self.btn_plus  = FunctionButton("+", "navBtn")
-        self.btn_clear = FunctionButton("Clear", "clearBtn")
+        self.btn_reopen         = FunctionButton("Reopen\nticket", "secFunc")
+        self.btn_print_ticket   = FunctionButton("Print\nticket", "secFunc")
+        self.btn_send_invoice   = FunctionButton("Send\ninvoice", "secFunc")
 
-        self.btn_down  = FunctionButton("↓", "navBtn")
-        self.btn_minus = FunctionButton("-", "navBtn")
-        self.btn_barcode = FunctionButton("Barcode", "secFunc")
+        self.btn_error          = FunctionButton("Error", "errorBtn")
+        self.btn_clear          = FunctionButton("Clear", "clearBtn")
+        self.btn_ok             = FunctionButton("OK", "okBtn")
 
-        self.btn_disc_amt = FunctionButton("€\ndiscount", "discountBtn")
-        self.btn_disc_pct = FunctionButton("%\ndiscount", "discountBtn")
-        self.btn_drawer   = FunctionButton("Drawer", "secFunc")
+        self.btn_barcode        = FunctionButton("Barcode", "secFunc")
+        self.btn_disc_amt       = FunctionButton("€\ndiscount", "discountBtn")
+        self.btn_disc_pct       = FunctionButton("%\ndiscount", "discountBtn")
+        self.btn_drawer         = FunctionButton("Drawer", "secFunc")
 
-        self.btn_ok   = FunctionButton("OK", "okBtn")
-
-        self.btn_articles = FunctionButton("Articles", "secFunc")
-        self.btn_client   = FunctionButton("Client", "secFunc")
-        self.btn_settings = FunctionButton("Settings", "secFunc")
+        self.btn_articles       = FunctionButton("Articles", "secFunc")
+        self.btn_client         = FunctionButton("Client", "secFunc")
+        self.btn_settings       = FunctionButton("Settings", "secFunc")
 
         layout_map = [
             (self.btn_left, 0, 0, 1, 1), (self.btn_right, 0, 1, 1, 1),
@@ -440,31 +442,33 @@ class POSScreen(QWidget):
         col.addLayout(pay_grid, stretch=2)
 
         # Wire up
-        self.btn_reopen.clicked.connect(self._reopen_ticket)
+        self.btn_left.clicked.connect(self._previous_sale)
+        self.btn_right.clicked.connect(self._next_sale)
+        self.btn_up.clicked.connect(lambda: self._move_selection(-1))
+        self.btn_down.clicked.connect(lambda: self._move_selection(1))
         self.btn_plus.clicked.connect(self._increase_product)
         self.btn_minus.clicked.connect(self._decrease_product)
+
+        self.btn_reopen.clicked.connect(self._reopen_ticket)
+        self.btn_print_ticket.clicked.connect(self._print_ticket)
+        self.btn_send_invoice.clicked.connect(self._send_invoice)
+
+        self.btn_drawer.clicked.connect(self._open_drawer)
+        self.btn_disc_pct.clicked.connect(self._apply_percent_discount)
+        self.btn_disc_amt.clicked.connect(self._apply_amount_discount)
+        self.btn_barcode.clicked.connect(self._open_barcode)
+
         self.btn_clear.clicked.connect(self._clear_cart)
         self.btn_error.clicked.connect(self._remove_selected)
+        self.btn_ok.clicked.connect(self._on_barcode_enter)
+
         self.btn_subtotal.clicked.connect(self._show_subtotal)
         self.btn_cash.clicked.connect(lambda: self._open_payment("cash"))
         self.btn_card.clicked.connect(lambda: self._open_payment("card"))
-        self.btn_ok.clicked.connect(self._on_barcode_enter)
-        self.btn_disc_pct.clicked.connect(self._apply_percent_discount)
-        self.btn_disc_amt.clicked.connect(self._apply_amount_discount)
-        self.btn_up.clicked.connect(lambda: self._move_selection(-1))
-        self.btn_down.clicked.connect(lambda: self._move_selection(1))
+
         self.btn_articles.clicked.connect(lambda: self.navigate.emit(SCREENS["inventory"]))
         self.btn_client.clicked.connect(lambda: self.navigate.emit(SCREENS["clients"]))
         self.btn_settings.clicked.connect(lambda: self.navigate.emit(SCREENS["settings"]))
-
-        self.btn_left.clicked.connect(self._previous_sale)
-        self.btn_right.clicked.connect(self._next_sale)
-
-        self.btn_print_ticket.clicked.connect(self._print_ticket)
-        self.btn_send_invoice.clicked.connect(self._send_invoice)
-        self.btn_drawer.clicked.connect(self._open_drawer)
-
-        self.btn_barcode.clicked.connect(self._open_barcode)
 
         return col
 
@@ -513,9 +517,7 @@ class POSScreen(QWidget):
 
     def _restore_open_tickets(self) -> set[int]:
         """Recovers any V-tab carts left in progress by a crash or unclean
-        close (see save_open_ticket()/load_open_tickets() in sales_service).
-        Only updates _tab_states — call _load_tab_state() afterward for the
-        active tab if it's in the returned set, to reflect it on screen."""
+        close (see save_open_ticket()/load_open_tickets() in sales_service)."""
         with get_session() as session:
             drafts = load_open_tickets(session)
         for slot, draft in drafts.items():
@@ -531,9 +533,7 @@ class POSScreen(QWidget):
         return set(drafts)
 
     def _autosave_open_ticket(self):
-        """Persists the active tab's in-progress cart so it survives a crash
-        or close before checkout. No-op once the ticket is finished — a real
-        Sale/Invoice row already covers that case."""
+        """Persists the active tab's in-progress cart so it survives a crash or close before checkout."""
         if self.sale_finished:
             return
         with get_session() as session:
@@ -814,10 +814,9 @@ class POSScreen(QWidget):
         self.cart_input.clear()
 
     def _clear_cart(self, override: bool = False):
-        """Clear cart when no entries immediately but ask for messagebox when entries"""
-        if not override and not self.cart_active and self.sale_finished:
-            return
-        if (override or not self.cart_active
+        """Reset the ticket. Only an open ticket with something on it asks first:
+        a finished (frozen) sale is already saved, and an empty one has nothing to lose."""
+        if (override or self.sale_finished or not self.cart_active
                 or QMessageBox.question(self, "Clear cart", "Clear cart?") == QMessageBox.StandardButton.Yes):
             self._reset_frozen()
             self.input_stack.setCurrentIndex(0)
@@ -861,10 +860,8 @@ class POSScreen(QWidget):
             self._show_overlay("Finish pending payment first")
             return
         # A line already saved on the reopened sale gets a reversal appended
-        # (it can't just leave the record); anything else is deleted — see
-        # Cart.remove_entry().
-        # None: refused, nothing changed — a line already reversed, or a
-        # discount on a reversed line (its VOID row depends on it).
+        # (it can't just leave the record)
+        # None: refused, nothing changed
         action = self.cart.remove_entry(entry)
         if action is not None:
             self._refresh_cart(select_last=action == "reversed")

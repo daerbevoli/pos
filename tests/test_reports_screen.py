@@ -117,8 +117,23 @@ def test_mistakes_list_reversal_lines_with_voided_amount():
     assert mistakes == [{"name": "Cola", "quantity": 3, "unit": "pcs", "amount": 4.5}]
 
 
+def test_negative_line_on_a_sale_is_a_mistake():
+    sale = _SnapshotSale(Cart(entries=[_item("Bread", 2), _item("Cola", -2, price=1.5)]))
+    _, mistakes = _discounts_and_mistakes([sale])
+    assert mistakes == [{"name": "Cola", "quantity": 2, "unit": "pcs", "amount": 3.0}]
+
+
+def test_voided_negative_line_on_a_sale_is_not_a_mistake():
+    """The negative line and the reversal voiding it cancel out."""
+    original = _item("Cola", -2, price=1.5, has_reversal=True)
+    reversal = _item("Cola", 2, price=1.5, is_reversal=True)
+    sale = _SnapshotSale(Cart(entries=[_item("Bread", 1), original, reversal]))
+    _, mistakes = _discounts_and_mistakes([sale])
+    assert mistakes == []
+
+
 def test_refund_lines_are_not_mistakes():
-    sale = _SnapshotSale(Cart(entries=[_item("Cola", -2)], is_refund=True))
+    sale = _SnapshotSale(Cart(entries=[_item("Cola", -2)], is_refund=True), is_refund=True)
     _, mistakes = _discounts_and_mistakes([sale])
     assert mistakes == []
 

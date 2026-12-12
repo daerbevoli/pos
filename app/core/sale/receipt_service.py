@@ -365,7 +365,7 @@ def _print_discounts(printer, totals: dict):
 
 
 def _print_mistakes(printer, totals: dict):
-    """Lines voided on reopened sales / unsent invoices — not refunds or credit notes."""
+    """Lines taking money off a sale (voided on a reopened sale / unsent invoice, or rung up negative) — not refunds or credit notes."""
     printer.set(bold=True)
     printer.text(f"{'Mistakes':<{CAT_NAME_COL}}{'Qty':>{CAT_QTY_COL}}{'Amount':>{CAT_AMT_COL}}\n")
     printer.set(bold=False)

@@ -74,15 +74,6 @@ def _selected_entry(screen):
     return screen.cart.entries[idx] if idx is not None else None
 
 
-# ── Construction ─────────────────────────────────────────────────────────
-
-def test_initial_state_is_a_clean_finished_ticket(screen):
-    assert screen.cart.entries == []
-    assert screen.sale_finished is True
-    assert screen.is_invoice is False
-    assert screen.currency == "€"
-
-
 # ── Scanning / adding items ──────────────────────────────────────────────
 
 def test_scan_known_barcode_adds_item(screen):
@@ -1111,6 +1102,32 @@ def test_clear_cart_override_resets_everything(screen):
 def test_clear_cart_noop_when_nothing_active(screen):
     screen._clear_cart(override=False)
     assert screen.cart.entries == []
+
+
+def test_clear_cart_clears_finished_ticket_without_asking(screen, monkeypatch):
+    pid, barcode, _ = _add_product(barcode="clr2", price=5.0)
+    _scan(screen, barcode)
+    screen._open_payment("cash")  # freeze via full payment
+    assert screen.sale_finished is True and screen.cart.entries
+
+    def _fail(*a, **kw):
+        raise AssertionError("a finished ticket must clear without asking")
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(_fail))
+    screen.btn_clear.click()
+
+    assert screen.cart.entries == []
+    assert screen.sale_finished is True
+
+
+def test_clear_cart_asks_for_open_ticket(screen, monkeypatch):
+    pid, barcode, _ = _add_product(barcode="clr3")
+    _scan(screen, barcode)
+    monkeypatch.setattr(QMessageBox, "question",
+                        staticmethod(lambda *a, **kw: QMessageBox.StandardButton.No))
+    screen.btn_clear.click()
+
+    assert len(screen.cart.entries) == 1
+    assert screen.sale_finished is False
 
 
 def test_unfreeze_ticket_clears_previous_cart(screen):

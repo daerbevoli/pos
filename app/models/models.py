@@ -301,7 +301,7 @@ class ZReport(Base):
     category_breakdown = Column(Text, nullable=True)
     payment_breakdown = Column(Text, nullable=True)  # JSON: [{"method": "cash", "amount": ..}, ...]
     discounts = Column(Text, nullable=True)          # JSON: {"manual": .., "promo": ..}
-    mistakes = Column(Text, nullable=True)           # JSON: [{"name", "quantity", "unit", "amount"}, ...], lines voided on reopened sales
+    mistakes = Column(Text, nullable=True)           # JSON: [{"name", "quantity", "unit", "amount"}, ...], lines taking money off a sale (voided or negative)
 
     def __repr__(self):
         return f"<ZReport {self.report_number} €{self.final_amount:.2f}>"
