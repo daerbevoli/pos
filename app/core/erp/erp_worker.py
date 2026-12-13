@@ -59,7 +59,7 @@ class InvoiceSendWorker(QThread):
                     inv_num, self.use_peppol, self.use_email)
         try:
             invoice_id, already_sent = self.erp.create_post_invoice(
-                invoice_data=self.invoice_data
+                invoice_data=self.invoice_data, use_peppol=self.use_peppol
             )
             if already_sent:
                 sent, message = True, "Invoice was already sent from the ERP"

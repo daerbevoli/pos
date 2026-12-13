@@ -171,6 +171,8 @@ class MainWindow(QMainWindow):
         self.client_screen.selected_client.connect(self.pos_screen.set_client)
         self.inventory_screen.selected_product.connect(self.pos_screen.add_product_by_id)
         self.reports_screen.sale_selected.connect(self._show_sale)
+        # Before the update offer, which may close the POS.
+        self.reports_screen.z_report_closed.connect(self.pos_screen.clear_finished_tabs)
         self.reports_screen.z_report_closed.connect(self._offer_update)
         self.settings_screen.update_check_requested.connect(self._fetch_update)
         self.settings_screen.update_now_requested.connect(self._update_now)

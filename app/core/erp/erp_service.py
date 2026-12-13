@@ -39,6 +39,7 @@ _LOG_BODY_MAX = 2000
 # 8.26 + 1.73 = 9.99 in Odoo). Anything bigger is a real mismatch.
 TOTAL_TOLERANCE_PER_LINE = 0.01
 
+PEPPOL_CHECK_PENDING = "Partner's Peppol registration is being checked: send again later"
 
 class ERPError(Exception):
     """ERP Error thrown at connection problem, bad HTTP request or error in received HTTP data"""
@@ -278,12 +279,17 @@ class ErpService:
             # Field names only: the values are customer contact details.
             logger.info("ERP partner %s updated from the POS: %s", partner_id, ", ".join(sorted(changes)))
 
-    def create_post_invoice(self, invoice_data: dict) -> tuple[int, bool]:
+    def create_post_invoice(self, invoice_data: dict, use_peppol: bool) -> tuple[int, bool]:
         """
         Creates and posts the invoice. One already in Odoo under the same
         number (ref) isn't created again: it's logged and picked up as
-        it is (posted first if still a draft), so a retry can finish the job.
+        it is (posted first if still a draft), so a retry can finish the job,
+        but refused if its total isn't the POS's (see _resume_invoice()).
         :param invoice_data: data of invoice, see generate_invoice_data()
+        :param use_peppol: the invoice will go out via Peppol: while the
+            partner's registration is still being checked it's refused
+            (ERPError) before anything is posted, so the invoice can still
+            be edited in the POS.
         :return: (invoice id, whether Odoo has already sent it)
         """
         inv_num, inv_date, due_date, receiver, items = (
@@ -305,8 +311,11 @@ class ErpService:
             limit=1,
         )
         if existing:
-            return self._resume_invoice(existing[0], inv_num, invoice_data["total"], len(items))
+            return self._resume_invoice(existing[0], inv_num, invoice_data["total"], len(items),
+                                        partner_id, use_peppol)
 
+        if use_peppol:
+            self._refuse_unchecked_partner(partner_id)
         expected = invoice_data["total"]
         invoice_id = self.create(
             model="account.move",
@@ -329,12 +338,17 @@ class ErpService:
         logger.info("ERP %s %s (id %s) posted", move_type, inv_num, invoice_id)
         return invoice_id, False
 
-    def _resume_invoice(self, invoice_id: int, inv_num: str, expected: float,
-                        line_count: int) -> tuple[int, bool]:
+# API key e4180a0805513563f0d99e79a1d7867b5bf05f9f
+
+    def _resume_invoice(self, invoice_id: int, inv_num: str, expected: float, line_count: int,
+                        partner_id: int, use_peppol: bool) -> tuple[int, bool]:
         """The invoice already in Odoo under this reference, taken as it is:
         logged, not created again. A draft (left by a crash before posting)
-        gets the same total check as a new invoice, then is posted so it can
-        be sent; a canceled one can't be sent at all."""
+        gets the same checks as a new invoice, then is posted so it can
+        be sent; a canceled one can't be sent at all. A posted (or already
+        sent) one whose total isn't the POS's is refused and left untouched:
+        the POS invoice was edited after it was posted, and going on would
+        lock the POS on other amounts than the client gets."""
         move = self.read(
             model="account.move",
             ids=[invoice_id],
@@ -345,19 +359,30 @@ class ErpService:
         if move["state"] == "cancel":
             raise ERPError(f"Invoice {inv_num} is cancelled in the ERP")
         if move["state"] == "draft":
+            if use_peppol:
+                self._refuse_unchecked_partner(partner_id)
             self._check_total(invoice_id, inv_num, expected, move["amount_total"], line_count)
             self.button("account.move", "action_post", [invoice_id])
             logger.info("ERP invoice %s (id %s) posted", inv_num, invoice_id)
+        elif not self._totals_match(move["amount_total"], expected, line_count):
+            raise ERPError(f"Odoo already has this invoice at {abs(move['amount_total']):.2f}, "
+                           f"the POS has {expected:.2f}: it was edited after it was posted")
         return invoice_id, bool(move["is_move_sent"])
+
+    @staticmethod
+    def _totals_match(amount_total: float, expected: float, line_count: int) -> bool:
+        """Whether Odoo's total is the POS's, give or take what rounding
+        explains (TOTAL_TOLERANCE_PER_LINE)."""
+        allowed = TOTAL_TOLERANCE_PER_LINE * max(line_count, 1) + 0.0001  # float slack
+        return abs(abs(amount_total) - expected) <= allowed
 
     def _check_total(self, invoice_id: int, inv_num: str, expected: float,
                      amount_total: float, line_count: int):
         """Deletes the draft and raises ERPError when Odoo's total is further
-        from the POS total than rounding explains (TOTAL_TOLERANCE_PER_LINE):
+        from the POS total than rounding explains (_totals_match()):
         an invoice that doesn't match what was paid never gets posted. Deleted,
         not left as a draft, so a retry doesn't post it unchecked."""
-        allowed = TOTAL_TOLERANCE_PER_LINE * max(line_count, 1) + 0.0001  # float slack
-        if abs(abs(amount_total) - expected) <= allowed:
+        if self._totals_match(amount_total, expected, line_count):
             if abs(amount_total) != expected:
                 logger.info("ERP invoice %s total %.2f, POS %.2f: rounding difference",
                             inv_num, abs(amount_total), expected)
@@ -448,12 +473,10 @@ class ErpService:
         return True, message
 
     def _peppol_problem(self, partner_id: int, partner_state: str, move_state: str) -> str | None:
-        """Why the invoice can't go out via Peppol now, or None if it can.
-        A partner never checked yet gets its Peppol check started; it can't
-        be used for this send, but a later one can."""
+        """Why the invoice can't go out via Peppol now, or None if it can."""
+        partner_state = self._checked_peppol_state(partner_id, partner_state)
         if partner_state == "not_verified":
-            self.button("res.partner", "button_account_peppol_check_partner_endpoint", [partner_id])
-            return "Partner's Peppol registration is being checked: send again later"
+            return PEPPOL_CHECK_PENDING
         if partner_state != "valid":
             return "Partner is not on Peppol: manual sending required"
         if move_state in ("done", "processing"):
@@ -461,3 +484,26 @@ class ErpService:
         if move_state == "error":
             return "Previous Peppol send failed"
         return None
+
+    def _checked_peppol_state(self, partner_id: int, state: str) -> str:
+        """The partner's Peppol state, starting Odoo's check if it was never
+        checked: still "not_verified" if Odoo has no answer right away."""
+        if state != "not_verified":
+            return state
+        self.button("res.partner", "button_account_peppol_check_partner_endpoint", [partner_id])
+        state = self._peppol_state(partner_id)
+        logger.info("ERP partner %s: Peppol check started, state now %s", partner_id, state)
+        return state
+
+    def _peppol_state(self, partner_id: int) -> str:
+        return self.read(model="res.partner", ids=[partner_id],
+                         fields=["peppol_verification_state"])[0]["peppol_verification_state"]
+
+    def _refuse_unchecked_partner(self, partner_id: int):
+        """Raises ERPError while the partner's Peppol registration is still
+        unknown. Called before an invoice is posted: once posted, its amounts
+        are fixed in Odoo while a failed send leaves it editable in the POS.
+        A partner known not to be on Peppol does get its invoice posted:
+        it's sent by hand from Odoo."""
+        if self._checked_peppol_state(partner_id, self._peppol_state(partner_id)) == "not_verified":
+            raise ERPError(PEPPOL_CHECK_PENDING)

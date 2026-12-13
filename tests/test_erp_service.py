@@ -31,11 +31,13 @@ CUSTOMER = {"name": "Acme", "street": "Kerkstraat 1", "zip": "2000", "city": "An
 
 
 class FakeOdoo:
-    def __init__(self, partner=None, move=None, email="acme@example.com", peppol="valid", amount_total=24.2):
+    def __init__(self, partner=None, move=None, email="acme@example.com", peppol="valid", amount_total=24.2,
+                 peppol_after_check=None):
         self.partner = partner        # existing res.partner record (dict) or None
         self.move = move              # existing account.move record (dict) or None
         self.email = email
         self.peppol = peppol
+        self.peppol_after_check = peppol_after_check  # state once Odoo has checked the partner (None: no answer yet)
         self.amount_total = amount_total  # what Odoo computes for a created invoice
         self.calls = []
 
@@ -60,6 +62,8 @@ class FakeOdoo:
         if (model, method) == ("account.move", "read"):
             return [self.move or {"state": "posted", "partner_id": [9, "Acme"], "peppol_move_state": False,
                                   "amount_total": self.amount_total}]
+        if method == "button_account_peppol_check_partner_endpoint" and self.peppol_after_check:
+            self.peppol = self.peppol_after_check
         if method == "create":
             return [77]
         return True
@@ -123,13 +127,13 @@ def test_found_partner_matching_the_pos_is_left_alone(erp_with):
 
 
 def test_existing_invoice_is_logged_and_taken_as_it_is(erp_with, caplog):
-    """Same reference already in Odoo: not created again, not compared or
+    """Same reference and total already in Odoo: not created again nor
     rewritten — only logged."""
     import logging
     odoo = FakeOdoo(partner=_existing_partner(), move=_move())
 
     with caplog.at_level(logging.INFO):
-        assert erp_with(odoo).create_post_invoice(_invoice_data()) == (42, False)
+        assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (42, False)
 
     assert odoo.made("account.move", "create") == []
     assert odoo.made("account.move", "write") == []
@@ -140,7 +144,7 @@ def test_existing_invoice_is_logged_and_taken_as_it_is(erp_with, caplog):
 
 def test_existing_draft_invoice_is_posted(erp_with):
     odoo = FakeOdoo(partner=_existing_partner(), move=_move(state="draft"))
-    erp_with(odoo).create_post_invoice(_invoice_data())
+    erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
 
     assert odoo.made("account.move", "action_post") == [{"ids": [42], "context": {}}]
 
@@ -148,20 +152,20 @@ def test_existing_draft_invoice_is_posted(erp_with):
 def test_existing_sent_invoice_reports_sent(erp_with):
     odoo = FakeOdoo(partner=_existing_partner(), move=_move(sent=True))
 
-    assert erp_with(odoo).create_post_invoice(_invoice_data()) == (42, True)
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (42, True)
 
 
 def test_existing_cancelled_invoice_is_refused(erp_with):
     odoo = FakeOdoo(partner=_existing_partner(), move=_move(state="cancel"))
 
     with pytest.raises(ERPError, match="cancelled"):
-        erp_with(odoo).create_post_invoice(_invoice_data())
+        erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
 
 
 def test_new_invoice_is_created_and_posted(erp_with):
     odoo = FakeOdoo(partner=_existing_partner())
 
-    assert erp_with(odoo).create_post_invoice(_invoice_data()) == (77, False)
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (77, False)
     vals = odoo.made("account.move", "create")[0]["vals_list"][0]
     assert (vals["ref"], vals["partner_id"], len(vals["invoice_line_ids"])) == ("I-041126-001", 9, 1)
     assert odoo.made("account.move", "action_post") == [{"ids": [77], "context": {}}]
@@ -258,7 +262,7 @@ def test_new_invoice_a_rounding_cent_off_is_posted(erp_with):
     """10.00 incl. 21% is 8.26 + 1.73 = 9.99 in Odoo: rounding, so posted."""
     odoo = FakeOdoo(partner=_existing_partner(), amount_total=24.19)
 
-    assert erp_with(odoo).create_post_invoice(_invoice_data()) == (77, False)
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (77, False)
     assert odoo.made("account.move", "action_post") == [{"ids": [77], "context": {}}]
 
 
@@ -266,7 +270,7 @@ def test_new_invoice_with_a_real_total_mismatch_is_deleted_not_posted(erp_with):
     odoo = FakeOdoo(partner=_existing_partner(), amount_total=24.50)
 
     with pytest.raises(ERPError, match="24.50 doesn't match the POS total 24.20"):
-        erp_with(odoo).create_post_invoice(_invoice_data())
+        erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
 
     assert odoo.made("account.move", "action_post") == []
     assert odoo.made("account.move", "unlink") == [{"ids": [77]}]
@@ -276,7 +280,7 @@ def test_existing_draft_with_a_total_mismatch_is_not_posted(erp_with):
     odoo = FakeOdoo(partner=_existing_partner(), move=_move(state="draft", amount_total=30.0))
 
     with pytest.raises(ERPError, match="doesn't match"):
-        erp_with(odoo).create_post_invoice(_invoice_data())
+        erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
 
     assert odoo.made("account.move", "action_post") == []
     assert odoo.made("account.move", "unlink") == [{"ids": [42]}]
@@ -288,4 +292,62 @@ def test_credit_note_total_is_compared_unsigned(erp_with):
     data = dict(_invoice_data(), move_type="out_refund")
     odoo = FakeOdoo(partner=_existing_partner(), amount_total=24.2)
 
-    assert erp_with(odoo).create_post_invoice(data) == (77, False)
+    assert erp_with(odoo).create_post_invoice(data, use_peppol=True) == (77, False)
+
+
+# ── Edited in the POS after a failed send ───────────────────────────────
+
+@pytest.mark.parametrize("sent", [False, True])
+def test_posted_invoice_with_another_total_is_refused_and_left_alone(erp_with, sent):
+    """Posted at 10.00, send failed, edited to 24.20 in the POS: sending the
+    old one would lock the POS on an amount the client never got."""
+    odoo = FakeOdoo(partner=_existing_partner(), move=_move(sent=sent, amount_total=10.0))
+
+    with pytest.raises(ERPError, match="at 10.00, the POS has 24.20"):
+        erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
+
+    assert odoo.made("account.move", "unlink") == []
+    assert odoo.made("account.move", "create") == []
+
+
+def test_posted_invoice_a_rounding_cent_off_is_still_resumed(erp_with):
+    odoo = FakeOdoo(partner=_existing_partner(), move=_move(amount_total=24.19))
+
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (42, False)
+
+
+@pytest.mark.parametrize("move", [None, _move(state="draft")])
+def test_nothing_is_posted_while_the_peppol_check_is_pending(erp_with, move):
+    """Refused before posting, so the invoice can still be edited in the POS."""
+    odoo = FakeOdoo(partner=_existing_partner(), move=move, peppol="not_verified")
+
+    with pytest.raises(ERPError, match="send again later"):
+        erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True)
+
+    assert odoo.made("account.move", "create") == []
+    assert odoo.made("account.move", "action_post") == []
+
+
+def test_unchecked_partner_found_on_peppol_right_away_is_invoiced(erp_with):
+    odoo = FakeOdoo(partner=_existing_partner(), peppol="not_verified", peppol_after_check="valid")
+
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=True) == (77, False)
+    assert len(odoo.made("res.partner", "button_account_peppol_check_partner_endpoint")) == 1
+
+
+@pytest.mark.parametrize("peppol, after_check", [("not_valid", None), ("not_verified", "not_valid")])
+def test_partner_not_on_peppol_still_gets_its_invoice_posted(erp_with, peppol, after_check):
+    """It's sent by hand from Odoo, so it has to be there."""
+    odoo = FakeOdoo(partner=_existing_partner(), peppol=peppol, peppol_after_check=after_check)
+    erp = erp_with(odoo)
+
+    assert erp.create_post_invoice(_invoice_data(), use_peppol=True) == (77, False)
+    assert erp.send_invoice(77, use_peppol=True, use_email=True) == (
+        False, "Partner is not on Peppol: manual sending required")
+
+
+def test_peppol_off_creates_the_invoice_without_checking_peppol(erp_with):
+    odoo = FakeOdoo(partner=_existing_partner(), peppol="not_verified")
+
+    assert erp_with(odoo).create_post_invoice(_invoice_data(), use_peppol=False) == (77, False)
+    assert odoo.made("res.partner", "button_account_peppol_check_partner_endpoint") == []

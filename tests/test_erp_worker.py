@@ -18,7 +18,7 @@ class FakeErp:
         self.error = error
         self.send_calls = 0
 
-    def create_post_invoice(self, invoice_data):
+    def create_post_invoice(self, invoice_data, use_peppol):
         if self.error:
             raise self.error
         return 42, self.already_sent
@@ -82,7 +82,7 @@ def test_wait_for_all_waits_for_a_running_send(qtbot):
     release = threading.Event()
 
     class SlowErp:
-        def create_post_invoice(self, invoice_data):
+        def create_post_invoice(self, invoice_data, use_peppol):
             release.wait(5)
             return 1, True
 

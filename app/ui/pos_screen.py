@@ -85,7 +85,7 @@ from app.utils.utils import FunctionButton, TapToDismissOverlay, TicketTable
 logger = logging.getLogger(__name__)
 
 # Peppol not during dev
-INVOICE_USE_PEPPOL = False
+INVOICE_USE_PEPPOL = True
 INVOICE_USE_EMAIL = True
 
 TABS = 5  # number of V-tabs, slots 1..TABS; MainWindow builds one tab button per slot
@@ -195,6 +195,7 @@ class POSScreen(QWidget):
         self._barcode_entry_mode     = False  # awaiting a manually-typed exact barcode via the Barcode button
         self._barcode_entry_quantity = None   # quantity text typed before the Barcode button was pressed, if any (may be a lone "-")
         self._invoice_send_in_progress = False  # an InvoiceSendWorker is running; Send invoice is ignored until it finishes
+        self._sending_sale_id = None  # the sale that worker is sending (the last one sent, once it's done): can't be reopened meanwhile
 
         self.overlay = TapToDismissOverlay(self)
         self._build_ui()
@@ -219,6 +220,11 @@ class POSScreen(QWidget):
     def reopened_ticket(self) -> bool:
         """True while editing a ticket reopened from a completed sale, awaiting re-payment."""
         return not self.sale_finished and self._current_sale_id is not None
+
+    def _reopened_on_another_tab(self, sale_id: int) -> bool:
+        """True if another V-tab is editing this saved sale."""
+        return any(slot != self._active_tab and not s.sale_finished and s.sale_id == sale_id
+                   for slot, s in self._tab_states.items())
 
     def _guard_payment_in_progress(self) -> bool:
         """Blocks cart-mutating actions while a partial payment is outstanding.
@@ -836,6 +842,19 @@ class POSScreen(QWidget):
             self._clear_open_ticket()
         self.cart_table.setFocus()
 
+    def clear_finished_tabs(self):
+        """Empties every V-tab showing a paid sale. Called after a Z report.
+        RF/CN mode and each tab's shortcut stay, as with Clear. An open
+        ticket is left alone."""
+        for slot, state in self._tab_states.items():
+            if slot == self._active_tab or not state.sale_finished:
+                continue
+            fresh = self._tab_states[slot] = _TabState()
+            fresh.cart.is_refund = state.cart.is_refund
+            fresh.active_shortcut_id = state.active_shortcut_id
+        if self.sale_finished:
+            self._clear_cart(override=True)
+
     def _remove_selected(self):
         if self.cart_input.text():
             self.cart_input.setText(self.cart_input.text()[:-1])
@@ -1333,6 +1352,13 @@ class POSScreen(QWidget):
         """Make the tab's just-frozen sale editable again, reloaded from its DB snapshot."""
         if not self.sale_finished or self._current_sale_id is None:
             return
+        if self._reopened_on_another_tab(self._current_sale_id):
+            self._show_overlay("Ticket already opened")
+            return
+        if self._invoice_send_in_progress and self._sending_sale_id == self._current_sale_id:
+            # invoice is being sent cant be opened
+            self._show_overlay("Invoice is being sent")
+            return
         with get_session() as session:
             sale = SalesService.get_by_id(session, self._current_sale_id)
             if not sale:
@@ -1357,7 +1383,7 @@ class POSScreen(QWidget):
                 if isinstance(entry, CartItem):
                     entry.locked = True
 
-        self.sale_finished     = False
+        self.sale_finished = False
         self._reset_frozen()
         # self._current_sale_id stays set: next payment overwrites this sale in place.
         self._show_open_view()
@@ -1480,6 +1506,9 @@ class POSScreen(QWidget):
             # would then be refused.
             self._show_overlay("Pay the reopened ticket before sending it")
             return
+        if self._reopened_on_another_tab(self._current_sale_id):
+            self._show_overlay("Ticket already opened")
+            return
 
         with get_session() as session:
             sale = SalesService.get_by_id(session, self._current_sale_id)
@@ -1514,8 +1543,12 @@ class POSScreen(QWidget):
         # No overlays from here on: the send runs in the background and the
         # cashier keeps working — InvoiceSendWorker logs the outcome.
         self._invoice_send_in_progress = True
+        self._sending_sale_id = self._current_sale_id
+        # Peppol is only for Belgian clients; a foreign one gets it by email only.
+        is_domestic = invoice_data["to"]["country"] == BELGIUM
         self._invoice_worker = InvoiceSendWorker(ErpService(**erp_config), invoice_data,
-                                                 use_peppol=INVOICE_USE_PEPPOL, use_email=INVOICE_USE_EMAIL)
+                                                 use_peppol=INVOICE_USE_PEPPOL and is_domestic,
+                                                 use_email=INVOICE_USE_EMAIL)
         # Bind the sale now: the cashier may switch tab/ticket before the
         # worker finishes, and it's this sale that must be locked.
         self._invoice_worker.succeeded.connect(

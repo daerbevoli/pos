@@ -1436,6 +1436,136 @@ def test_send_invoice_refused_while_ticket_is_reopened(screen, monkeypatch):
     assert "reopened" in screen.overlay.message_label.text()
 
 
+class _FakeSendWorker:
+    """Stands in for InvoiceSendWorker: never runs, so the send stays in
+    progress until the test calls the screen's result slot itself."""
+    started = []
+    methods = []  # the use_peppol / use_email each was started with
+
+    class _Signal:
+        def connect(self, slot):
+            pass
+
+    def __init__(self, erp, invoice_data, **kwargs):
+        self.invoice_data = invoice_data
+        self.methods.append(kwargs)
+        self.succeeded = self.failed = self.finished = self._Signal()
+
+    def start(self):
+        self.started.append(self.invoice_data)
+
+    def deleteLater(self):
+        pass
+
+
+@pytest.fixture
+def fake_send(monkeypatch):
+    """Send invoice starts a _FakeSendWorker; returns the payloads sent."""
+    monkeypatch.setattr(_FakeSendWorker, "started", [])
+    monkeypatch.setattr(_FakeSendWorker, "methods", [])
+    monkeypatch.setattr("app.ui.pos_screen.InvoiceSendWorker", _FakeSendWorker)
+    monkeypatch.setattr("app.ui.pos_screen.ErpService", lambda **kw: None)
+    monkeypatch.setattr("app.ui.pos_screen.get_erp_data", lambda session: {"url": "x"})
+    return _FakeSendWorker.started
+
+
+def _paid_invoice(screen, barcode):
+    """Rings up and pays a 5.00 invoice on the active tab; returns its sale id."""
+    screen.set_client(_make_client("Acme", "BE", "BE0234567873"), "Acme")
+    _add_product(barcode=barcode, price=5.0)
+    _scan(screen, barcode)
+    screen._open_payment("cash")
+    return screen._current_sale_id
+
+
+@pytest.mark.parametrize("country, vat, peppol_on, use_peppol", [
+    ("BE", "BE0234567873", True, True),
+    ("LU", "LU36682556", True, False),   # foreign: email only
+    ("BE", "BE0234567873", False, False),
+])
+def test_peppol_is_only_used_for_domestic_clients(screen, fake_send, monkeypatch, country, vat, peppol_on, use_peppol):
+    monkeypatch.setattr("app.ui.pos_screen.INVOICE_USE_PEPPOL", peppol_on)
+    monkeypatch.setattr("app.ui.pos_screen.INVOICE_USE_EMAIL", True)
+    screen.set_client(_make_client("Acme", country, vat), "Acme")
+    _add_product(barcode="peppol1", price=5.0)
+    _scan(screen, "peppol1")
+    screen._open_payment("cash")
+
+    screen._send_invoice()
+
+    assert _FakeSendWorker.methods == [{"use_peppol": use_peppol, "use_email": True}]
+
+
+def test_invoice_cannot_be_reopened_while_it_is_being_sent(screen, fake_send):
+    """An edit meanwhile would lock the POS on other amounts than the ERP got."""
+    sale_id = _paid_invoice(screen, "send3")
+    screen._send_invoice()
+    assert len(fake_send) == 1
+
+    screen._reopen_ticket()
+    assert screen.sale_finished is True
+    assert "being sent" in screen.overlay.message_label.text()
+
+    # Nor from another tab showing the same sale.
+    screen.set_active_tab(2)
+    screen.show_sale(sale_id)
+    screen._reopen_ticket()
+    assert screen.sale_finished is True
+
+    # A failed send leaves the invoice editable again.
+    screen._on_invoice_send_failed("I-1", "no connection")
+    screen._reopen_ticket()
+    assert screen.sale_finished is False
+
+
+def test_another_sale_can_be_reopened_while_an_invoice_is_being_sent(screen, fake_send):
+    _paid_invoice(screen, "send4")
+    screen._send_invoice()
+    _add_product(barcode="other1", price=3.0)
+    _scan(screen, "other1")
+    screen._open_payment("cash")
+
+    screen._reopen_ticket()
+
+    assert screen.sale_finished is False
+
+
+def test_invoice_reopened_on_another_tab_cannot_be_sent(screen, fake_send):
+    sale_id = _paid_invoice(screen, "send5")
+    screen._reopen_ticket()
+    screen.set_active_tab(2)
+    screen.show_sale(sale_id)
+
+    screen._send_invoice()
+
+    assert fake_send == []
+    assert screen.overlay.message_label.text() == "Ticket already opened"
+
+
+def test_ticket_cannot_be_reopened_on_two_tabs(screen):
+    """Both tabs would overwrite the same sale; the last one paid would win."""
+    _add_product(barcode="twice1", price=5.0)
+    _scan(screen, "twice1")
+    screen._open_payment("cash")
+    sale_id = screen._current_sale_id
+    screen._reopen_ticket()
+
+    screen.set_active_tab(2)
+    screen.show_sale(sale_id)
+    screen._reopen_ticket()
+    assert screen.sale_finished is True
+    assert screen.overlay.message_label.text() == "Ticket already opened"
+
+    # Once the first tab has paid, the second can reopen it, with its edits.
+    screen.set_active_tab(1)
+    _scan(screen, "twice1")
+    screen._open_payment("cash")
+    screen.set_active_tab(2)
+    screen._reopen_ticket()
+    assert screen.sale_finished is False
+    assert screen.cart.total == 10.0
+
+
 def test_repaying_reopened_ticket_after_invoice_sent_keeps_ticket_open(screen):
     """If the invoice got locked meanwhile, paying shows why and keeps the
     ticket and its partial payments, instead of the generic crash dialog."""

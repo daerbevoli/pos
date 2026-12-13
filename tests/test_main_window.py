@@ -309,3 +309,63 @@ def test_update_result_shows_update_now_only_when_ready(window, tmp_path):
     assert not s.btn_update_now.isHidden() and "9.9.9" in s.update_status.text()
     s.show_update_result(None)
     assert s.btn_update_now.isHidden() and "up to date" in s.update_status.text()
+
+
+# ── After a Z report ─────────────────────────────────────────────────────
+
+def test_z_report_clears_the_paid_tickets_left_on_the_vtabs(window):
+    """The Z report deletes the sales and their ids are used again: a tab left
+    on an old sale would reopen or print somebody else's."""
+    from app.core.database import get_session
+    from app.core.inventory.product_service import ProductService
+    from app.core.sale.report_service import XZReportService
+
+    pos = window.pos_screen
+    with get_session() as session:
+        pid = ProductService.create(session, name="Item", price=5.0, tax=0, stock_quantity=10, unit="pcs").id
+    old_ids = []
+    for slot in (1, 2):
+        window._switch_vtab(slot)
+        pos.add_product_by_id(pid)
+        pos._open_payment("cash")
+        old_ids.append(pos._current_sale_id)
+    window._switch_vtab(3)
+    pos.set_rf_cn(True)
+    window._switch_vtab(2)
+
+    with get_session() as session:
+        XZReportService.close_z_report(session)
+    window.reports_screen.z_report_closed.emit()
+
+    # A sale made now gets an old id again...
+    window._switch_vtab(4)
+    pos.add_product_by_id(pid)
+    pos._open_payment("cash")
+    assert pos._current_sale_id in old_ids
+    # ...but no other tab leads to it.
+    for slot in (1, 2):
+        window._switch_vtab(slot)
+        assert pos.cart.entries == []
+        assert pos._current_sale_id is None
+        pos._reopen_ticket()
+        assert pos.sale_finished is True and pos.cart.entries == []
+    window._switch_vtab(3)
+    assert pos.cart.is_refund is True
+
+
+def test_clearing_paid_tickets_leaves_an_open_one_alone(window):
+    from app.core.database import get_session
+    from app.core.inventory.product_service import ProductService
+
+    pos = window.pos_screen
+    with get_session() as session:
+        pid = ProductService.create(session, name="Item", price=5.0, tax=0, stock_quantity=10, unit="pcs").id
+    for slot in (1, 2):
+        window._switch_vtab(slot)
+        pos.add_product_by_id(pid)
+
+    pos.clear_finished_tabs()
+
+    assert len(pos.cart.entries) == 1
+    window._switch_vtab(1)
+    assert len(pos.cart.entries) == 1
