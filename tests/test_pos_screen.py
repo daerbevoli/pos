@@ -1044,13 +1044,46 @@ def test_open_price_typed_before_adding_does_not_lock_or_change_product(qtbot, f
         assert session.query(OpenTicket).count() == 1   # autosave went through
 
 
-def test_open_price_typed_before_adding_rejects_zero_price(screen):
+def test_open_price_zero_typed_before_adding_waits_for_its_price(screen):
     pid, _, _ = _add_product(name="Food", price=0.0, tax=6, is_open_price=True)
 
     screen.cart_input.setText("0")
     screen.add_product_by_id(pid)
 
-    assert not any(isinstance(e, CartItem) for e in screen.cart.entries)
+    assert screen.cart.entries[-1].pending
+    assert screen.cart_input.text() == ""
+
+
+@pytest.mark.parametrize("typed, quantity", [(".", 1), ("0.", 1), ("0", 1), ("-0.", -1)])
+def test_zero_or_unfinished_amount_adds_one(screen, typed, quantity):
+    pid, barcode, _ = _add_product(barcode="5411234567890")
+
+    screen.cart_input.setText(typed)
+    screen.add_product_by_id(pid)
+    screen.cart_input.setText(typed)
+    screen._on_barcode_scan(barcode)
+
+    assert [e.quantity for e in screen.cart.entries] == [quantity, quantity]
+    assert screen.cart_input.text() == ""
+
+
+@pytest.mark.parametrize("typed", [".", "0.", "0"])
+@pytest.mark.parametrize("how", ["tap", "scan", "manual barcode"])
+def test_zero_or_unfinished_amount_leaves_weighed_item_waiting(screen, typed, how):
+    pid, barcode, _ = _add_product(barcode="5411234567890", unit="kg")
+
+    screen.cart_input.setText(typed)
+    if how == "tap":
+        screen.add_product_by_id(pid)
+    elif how == "scan":
+        screen._on_barcode_scan(barcode)
+    else:
+        screen._open_barcode()
+        screen.cart_input.setText(barcode)
+        screen._on_barcode_enter()
+
+    [entry] = screen.cart.entries
+    assert entry.pending and entry.quantity is None
 
 
 def test_negative_open_price_typed_before_adding_becomes_minus_one_at_positive_price(screen):

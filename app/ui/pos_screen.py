@@ -740,16 +740,12 @@ class POSScreen(QWidget):
 
     def _on_barcode_scan(self, barcode):
         if self._barcode_entry_mode:
-            # A real scan interrupted manual barcode entry — whatever's in
-            # cart_input is a partial typed barcode, not a quantity.
             self._cancel_barcode_entry()
 
         if self._handle_pending_or_guards():
             return
 
-        query = self.cart_input.text().strip()
-        if self._reject_bare_amount(query):
-            return
+        query = self._typed_amount()
         self._add_product_by_barcode(barcode, query)
         self.cart_input.clear()
 
@@ -795,10 +791,7 @@ class POSScreen(QWidget):
         an exact barcode match is confirmed."""
         if self._handle_pending_or_guards():
             return
-        prefix = self.cart_input.text().strip()
-        if self._reject_bare_amount(prefix):
-            return
-        # Kept as typed: a lone "-" can only be resolved once the product is known.
+        prefix = self._typed_amount()
         self._barcode_entry_quantity = prefix or None
         # The quantity is stashed above; the input now holds only the barcode.
         self.cart_input.clear()
@@ -1635,17 +1628,16 @@ class POSScreen(QWidget):
         except ValueError:
             return None
 
-    def _reject_bare_amount(self, query: str) -> bool:
-        """A bare "." (or the numpad's "0.", "-0." …) is an unfinished amount,
-        not a quantity — float() would choke on it or yield 0. Shows an
-        overlay and clears the input; returns True if the caller should stop.
-        A lone "-" is let through: it means "take one off", which
-        _typed_quantity() resolves once the product is known."""
-        if query and query != "-" and not any(ch in "123456789" for ch in query):
-            self._show_overlay("Enter a valid amount")
-            self.cart_input.clear()
-            return True
-        return False
+    def _typed_amount(self) -> str:
+        """The amount typed before adding a product. Zero or unfinished
+        (".", "0.", "0") counts as nothing typed, so the item goes in as if
+        the input were empty. With a minus ("-0.") it counts as a lone "-",
+        "take one off", which _typed_quantity() resolves once the product
+        is known."""
+        query = self.cart_input.text().strip()
+        if any(ch in "123456789" for ch in query):
+            return query
+        return "-" if query.startswith("-") else ""
 
     def _refuse_negative_on_invoice(self, quantity: float | None) -> bool:
         """A regular invoice can't take an item back (SalesService refuses it
@@ -1718,33 +1710,27 @@ class POSScreen(QWidget):
         self.cart_table.setFocus()
 
     def add_product_by_id(self, product_id: int):
+        """Adds a product picked in inventory or tapped on a shortcut button."""
         if self._barcode_entry_mode:
-            # A product tap abandons manual barcode entry first, whatever
-            # happens next: the input holds a partial barcode, not a
-            # quantity, and must not linger if the tap is then refused.
             self._cancel_barcode_entry()
         if self._guard_payment_in_progress():
             return
         if self._selected_pending_item() is not None:
-            self._show_overlay("Enter the pending amount first")
+            self._show_overlay("Enter pending amount first")
             return
 
-        query = self.cart_input.text().strip()
-        if self._reject_bare_amount(query):
-            return
+        query = self._typed_amount()
         quantity_typed = bool(query)
         with get_session() as session:
             product = ProductService.get_by_id(session, product_id)
             if product is None:
+                self._show_overlay("Product not found")
                 self.cart_input.clear()
                 return
             quantity = self._typed_quantity(query, product) if quantity_typed else 1
             if quantity is None:
                 return
             open_price = self._read_amount_input() if product.is_open_price and quantity_typed else None
-            if open_price == 0:
-                self._show_overlay("Enter a valid amount")
-                return
             if self.sale_finished:
                 self._unfreeze_ticket()
             if product.unit in WEIGHT_UNITS and not quantity_typed:
@@ -1773,12 +1759,7 @@ class POSScreen(QWidget):
         on, every product added goes in with a negative quantity, and paying
         pays the (negative) total out. The sale is numbered RF-…, or CN-…
         as an invoice when a client is attached. Stays on across tickets
-        until the RF / CN button is pressed again.
-
-        The mode decides the whole ticket's numbering (S/RF, invoice/CN) and
-        payment direction, so it must not flip under lines already rung up:
-        MainWindow only calls this on a tab without an open ticket, switching
-        to a free V-tab first if needed (see MainWindow._toggle_rf_cn())."""
+        until the RF / CN button is pressed again."""
         self._set_rf_cn_mode(active)
         self._refresh_cart()
         self.cart_table.setFocus()
