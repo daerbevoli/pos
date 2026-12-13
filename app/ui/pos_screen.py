@@ -706,9 +706,8 @@ class POSScreen(QWidget):
         pending_entry = self._selected_pending_item()
         if pending_entry is not None:
             query = self.cart_input.text().strip()
-            # A barcode is always longer than a typed weight/volume amount —
-            # treat anything over 6 characters (incl. the decimal point) as
-            # an attempted scan and block it until the amount is filled in.
+            # A barcode is always longer than a typed weight/volume amount
+            # Treat anything over 6 characters as an attempted scan and block it until the amount is filled in.
             if len(query) > 6:
                 self._show_overlay("Enter the pending amount first")
                 self.cart_input.clear()
@@ -1652,12 +1651,7 @@ class POSScreen(QWidget):
     def _typed_quantity(self, query: str, product) -> float | None:
         """The line quantity for an amount typed before adding a product.
         Under 1, a weight/volume item takes it as its exact weight; any
-        other item just goes in as a single unit (sign kept for refunds).
-        A lone "-" is -1, but only for a fixed-price, non-weight item — a
-        weight or open-price item needs a real amount, so it's refused:
-        overlay shown, input cleared, None returned (the caller stops).
-        Open-price items with an amount don't come through here — their
-        amount is the price."""
+        other item just goes in as a single unit (sign kept for refunds)."""
         if query == "-":
             if product.unit in WEIGHT_UNITS or product.is_open_price:
                 self._show_overlay("Enter a valid amount")
@@ -1680,6 +1674,7 @@ class POSScreen(QWidget):
         self.overlay.show_message(message, kind=kind)
 
     def set_client(self, client_id: int, client_name: str):
+        """"""
         if client_id and client_name:
             # A client of another country changes the prices, so not once part
             # of the total is paid, nor on lines a saved sale already charged.
