@@ -1,9 +1,7 @@
 """
 POS Screen
-Grid-button touchscreen layout: ticket list, function grid,
-payment row, and a numpad + category/product grid.
-Tab state (cart, frozen, client) is managed per V-tab slot and
-driven externally by MainWindow via set_active_tab().
+Grid-button touchscreen layout: ticket list, function grid, payment row, and a numpad + category/product grid.
+Tab state (cart, frozen, client) is managed per V-tab slot and driven externally by MainWindow via set_active_tab().
 """
 import json
 import logging
@@ -160,7 +158,7 @@ class _TabState:
 
 
 def _tab_field(name: str) -> property:
-    """A POSScreen attribute that reads and writes the active tab's _TabState field."""
+    """Attribute that reads and writes the active tab's _TabState field."""
     return property(
         lambda self: getattr(self._state, name),
         lambda self, value: setattr(self._state, name, value),
@@ -478,8 +476,6 @@ class POSScreen(QWidget):
 
         return col
 
-
-
     # ── Bottom: numpad + shortcut/product grid ───────────────────────────
 
     def _build_bottom_grid(self):
@@ -495,11 +491,11 @@ class POSScreen(QWidget):
 
         numpad = QGridLayout()
         numpad.setSpacing(SPACING_XS)
+        # Backspace using key or error button
         keys = [
             ("7", 0, 0), ("8", 0, 1), ("9", 0, 2),
             ("4", 1, 0), ("5", 1, 1), ("6", 1, 2),
             ("1", 2, 0), ("2", 2, 1), ("3", 2, 2),
-            # "-" instead of a backspace: the Error key already removes the last typed character.
             ("0", 3, 0), (".", 3, 1), ("-", 3, 2),
         ]
         for label, r, c in keys:
@@ -1164,8 +1160,7 @@ class POSScreen(QWidget):
         return not self._guard_pending_items()
 
     def _pay_out_refund(self, method: str):
-        """A refund is paid out in full by the chosen method in one go — no
-        tendering, partial payments or change."""
+        """A refund is paid out in full by the chosen method in one go."""
         payout = self.cart.total
         # A refund pays money out: a positive total isn't one, and a new
         # refund of 0.00 has nothing to pay out. (A reopened refund may
@@ -1184,7 +1179,7 @@ class POSScreen(QWidget):
         due = max(remaining, 0.0)
         tendered = round(due if typed is None else typed, 2)
         # A zero tender is fine when nothing is due (e.g. every line of a
-        # reopened ticket was reversed) — it settles the ticket at 0.00.
+        # reopened ticket was reversed)
         if tendered < 0 or (tendered == 0 and remaining > 0.005):
             self._show_overlay("Enter an amount first")
             return None

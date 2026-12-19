@@ -2,8 +2,7 @@
 Shortcut Dialog
 Create / edit a POS shortcut: its name plus the ordered list of products
 shown in its slots. Search the product catalogue on the left, build the
-shortcut's list on the right. Nothing is written to the DB here — on OK the
-dialog exposes `sc_name` and `product_ids` for the caller to persist.
+shortcut's list on the right. Nothing is written to the DB here.
 """
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (

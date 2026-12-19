@@ -203,10 +203,6 @@ class TapToDismissOverlay(QWidget):
     Full-screen modal-style overlay: dims the background, shows a centered
     message card, and blocks all other input. Disappears when clicked
     anywhere on it (including the card itself).
-
-    Created with the owning screen as parent, but shown over that screen's
-    top-level window, so the header and V-tab bar are covered too — otherwise
-    a tab switch could slip past it and leave it over another tab's ticket.
     """
     def __init__(self, parent):
         super().__init__(parent)
@@ -239,7 +235,7 @@ class TapToDismissOverlay(QWidget):
         layout.addWidget(self.card)
 
     def show_message(self, message: str, kind: str = "info"):
-        """kind: 'info' | 'error' — controls the card's accent color."""
+        """kind controls the card's accent color."""
         # Shows the overlay message in logs
         level = logging.WARNING if kind == "error" else logging.INFO
         logger.log(level, "Shown to user on %s: %s",
@@ -266,7 +262,7 @@ class TapToDismissOverlay(QWidget):
         super().resizeEvent(event)
 
     def mousePressEvent(self, event):
-        # Tap anywhere — including the card — dismisses it
+        # Tap anywhere dismisses it
         self.hide()
 
     def hideEvent(self, event):

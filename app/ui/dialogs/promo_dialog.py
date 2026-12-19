@@ -2,11 +2,9 @@
 Promo Dialog
 Create / edit a Promo: its name, active date range, and the set of products
 it discounts. Each product in the promo gets its own discount, entered as
-either a percentage or a fixed amount — whichever isn't typed in is derived
+either a percentage or a fixed amount. Whichever isn't typed in is derived
 automatically, alongside a live preview of the resulting price. Nothing is
-written to the DB here — on OK the dialog exposes promo_name/start_date/
-end_date/is_active/items for the caller to persist via
-ProductService.create_promo()/update_promo()/set_promo_items().
+written to the DB here.
 """
 from datetime import date
 
@@ -37,7 +35,6 @@ from app.utils.utils import FunctionButton, TapToDismissOverlay
 
 # Column indices for the products table.
 COL_PRODUCT, COL_PRICE, COL_TYPE, COL_VALUE, COL_NEW_PRICE, COL_REMOVE = range(6)
-
 
 class PromoDialog(QDialog):
 
@@ -97,6 +94,11 @@ class PromoDialog(QDialog):
         dates_row = QHBoxLayout()
         today = QDate.currentDate()
 
+        self.active_check = QCheckBox("Active")
+        self.active_check.setChecked(is_active)
+        dates_row.addWidget(self.active_check)
+        root.addLayout(dates_row)
+
         self.start_label = QLabel("Start date:")
         dates_row.addWidget(self.start_label)
         self.start_edit = QDateEdit()
@@ -115,13 +117,8 @@ class PromoDialog(QDialog):
         )
         dates_row.addWidget(self.end_edit)
 
-        self.active_check = QCheckBox("Active")
-        self.active_check.setChecked(is_active)
-        dates_row.addWidget(self.active_check)
-        root.addLayout(dates_row)
 
-        # Mutually exclusive — "Date" reveals the start/end pickers above;
-        # "Indefinite" hides them and the promo runs until removed/edited.
+        # "Date" reveals the start/end pickers above; "Indefinite" hides them and the promo runs until removed/edited.
         self.date.toggled.connect(self._on_range_mode_toggled)
         self.indefinite.toggled.connect(self._on_range_mode_toggled)
         has_dates = start_date is not None and end_date is not None
@@ -153,7 +150,6 @@ class PromoDialog(QDialog):
             ["Product", "Price", "Discount", "Value", "New price", ""]
         )
         self.table.verticalHeader().setVisible(False)
-        # Rows as tall as the 40px per-row Remove button, so it isn't clipped.
         self.table.verticalHeader().setDefaultSectionSize(DIALOG_BUTTON_HEIGHT)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -182,7 +178,7 @@ class PromoDialog(QDialog):
         sender = self.sender()
         other = self.indefinite if sender is self.date else self.date
         if not checked:
-            # Can't uncheck one without checking the other — revert.
+            # Can't uncheck one without checking the other.
             sender.blockSignals(True)
             sender.setChecked(True)
             sender.blockSignals(False)
@@ -211,7 +207,7 @@ class PromoDialog(QDialog):
             for it in items:
                 product = ProductService.get_by_id(session, it["product_id"])
                 if not product:
-                    continue  # product since deleted — drop it from the promo
+                    continue  # product since deleted so drop it from the promo
                 self._items.append({
                     "product_id": it["product_id"],
                     "name": product.name,
@@ -244,6 +240,9 @@ class PromoDialog(QDialog):
                 if p.id in already:
                     item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
                     item.setText(item.text() + "   (added)")
+                elif p.promo_item and p.promo_item.promo.name.strip().lower() != self._original:
+                    # Still selectable: adding it moves it out of that promo on save
+                    item.setText(item.text() + f"   (in promo “{p.promo_item.promo.name}”)")
                 self.results_list.addItem(item)
 
     # ── Table (right side) ───────────────────────────────────────────────
@@ -373,7 +372,7 @@ class PromoDialog(QDialog):
                 self.overlay.show_message("End date can't be before the start date")
                 return
         else:
-            start = end = None  # indefinite — always active until removed/edited
+            start = end = None
 
         self.promo_name = name
         self.start_date = start
