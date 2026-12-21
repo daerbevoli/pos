@@ -209,8 +209,7 @@ class CustomerDisplay(QWidget):
             widget.style().polish(widget)
 
     def update_ticket(self, state: dict):
-        """Slot for POSScreen.display_changed — see POSScreen.emit_display()
-        for the keys of `state`."""
+        """Slot for POSScreen.display_changed."""
         self._state = state
         self._set_frozen_style(state["frozen"])
         self.ticket_title.setText(state["title"])

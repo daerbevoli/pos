@@ -62,9 +62,9 @@ class InventoryReportService:
 
     @staticmethod
     def take_snapshot(session: Session) -> InventorySnapshot:
-        # By barcode, products without one last.
+        # By name, ignoring case (get_all's SQL order puts all capitals first).
         products = sorted(ProductService.get_all(session, active_only=True),
-                          key=lambda p: (not p.barcode, p.barcode or "", p.id))
+                          key=lambda p: (p.name.lower(), p.id))
         lines = [InventoryLine(p.barcode or "", p.name, p.tax, round(p.price, 2))
                  for p in products if not p.is_open_price]
         snapshot = InventorySnapshot(utc_now(), lines)

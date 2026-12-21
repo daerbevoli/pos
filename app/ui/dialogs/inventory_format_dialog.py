@@ -1,8 +1,7 @@
 """
 Inventory Format Dialog
 Picks the output format (PDF or CSV) for the inventory printout, the same way
-ClientListingDialog does for the client listing. Nothing is generated here —
-on OK the dialog exposes file_format for the caller.
+ClientListingDialog does for the client listing.
 """
 from PyQt6.QtWidgets import (
     QComboBox,

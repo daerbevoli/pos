@@ -1,6 +1,6 @@
 """
 Main Window
-Persistent V-tab bar — each tab independently tracks its own screen —
+Persistent V-tab bar where each tab independently tracks its own screen,
 with the error badge and a clock / salesperson box at its right end.
 """
 import logging
@@ -46,7 +46,7 @@ from app.utils.utils import TicketTab
 
 MAX_VTABS = TABS  # one source of truth: POSScreen keeps a state slot per V-tab
 
-# Checked every minute whether the daily (noon) backup is due — see
+# Checked every minute whether the daily (noon) backup is due, see
 # BackupService.daily_backup_due(). Polling rather than one timer aimed at
 # noon keeps it right across sleep/hibernate and clock changes, and catches
 # up when the POS is started after noon. The check only lists one folder.
@@ -56,7 +56,6 @@ BACKUP_CHECK_INTERVAL_MS = 60_000
 UPDATE_CHECK_DELAY_MS = 30_000
 
 logger = logging.getLogger(__name__)
-
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -85,7 +84,7 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
 
-        # ── Persistent V-tab bar (+ error badge, clock / salesperson box) ────
+        # ── Persistent V-tab bar ────
         tab_bar = QWidget()
         tab_bar.setObjectName("vtabBar")
         tab_bar.setMaximumHeight(TAB_BAR_MAX_HEIGHT)

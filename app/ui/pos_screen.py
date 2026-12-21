@@ -565,14 +565,9 @@ class POSScreen(QWidget):
             self.tab_updated.emit(slot, amount)
 
     def emit_rf_cn_mode(self):
-        """Re-emits rf_cn_mode_changed for the active tab — like
-        emit_all_tab_amounts(), for a tab restored in RF/CN mode before
-        MainWindow connected the signal."""
+        """Re-emits rf_cn_mode_changed for the active tab, similar to emit_all_tab_amounts(),
+        for a tab restored in RF/CN mode before MainWindow connected the signal."""
         self.rf_cn_mode_changed.emit(self.cart.is_refund)
-
-    def _set_rf_cn_mode(self, active: bool):
-        self.cart.is_refund = active
-        self.rf_cn_mode_changed.emit(active)
 
     def set_active_tab(self, idx: int):
         """Called by MainWindow when the user selects a different V tab."""
@@ -1750,7 +1745,8 @@ class POSScreen(QWidget):
         pays the (negative) total out. The sale is numbered RF-…, or CN-…
         as an invoice when a client is attached. Stays on across tickets
         until the RF / CN button is pressed again."""
-        self._set_rf_cn_mode(active)
+        self.cart.is_refund = active
+        self.rf_cn_mode_changed.emit(active)
         self._refresh_cart()
         self.cart_table.setFocus()
 

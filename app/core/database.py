@@ -72,8 +72,7 @@ class _ColumnMigration(NamedTuple):
 
 # Every plain "add a column" migration, in the order they were introduced.
 # Anything that renames/rebuilds a table or moves data between tables is a
-# bigger step than one column — give it its own function, called from
-# _run_migrations(), instead.
+# bigger step than one column.
 #
 # The schema was reset to a clean baseline before the first shop went live;
 # everything below was added after that baseline. The history of how the
@@ -240,7 +239,7 @@ def _rename_store_name_setting(conn):
 
 
 def _table_columns(conn, table: str) -> set[str]:
-    """Column names of `table`, or an empty set if it doesn't exist yet —
+    """Column names of `table`, or an empty set if it doesn't exist yet.
     create_all() will have created it fresh, with every current column, so
     there's nothing to migrate."""
     return {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}

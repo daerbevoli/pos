@@ -711,8 +711,7 @@ class ArticleDetailPanel(QFrame):
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def _on_inventory(self):
-        """Takes the inventory as of now — before the save dialog opens, so
-        the file reflects the moment the button was pressed."""
+        """Takes the inventory as of now."""
         with get_session() as session:
             snapshot = InventoryReportService.take_snapshot(session)
 
@@ -740,8 +739,7 @@ class ArticleDetailPanel(QFrame):
             return
 
         if as_csv:
-            self._show_overlay(f"Inventory saved: {len(snapshot.lines)} article(s), "
-                               f"total €{snapshot.total:.2f}")
+            self._show_overlay(f"Inventory saved: {len(snapshot.lines)} article(s)")
         else:
             # Open in the default PDF viewer so it can be printed straight away.
             QDesktopServices.openUrl(QUrl.fromLocalFile(path))

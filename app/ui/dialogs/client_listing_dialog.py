@@ -1,8 +1,6 @@
 """
 Client Listing Dialog
 Picks the date range and output format (PDF or CSV) for the client listing.
-Nothing is generated here — on OK the dialog exposes start_date/end_date/
-file_format for the caller to pass to ClientListingService.
 """
 from datetime import date
 
@@ -23,7 +21,6 @@ from app.constants import DIALOG_BUTTON_HEIGHT
 from app.utils.utils import FunctionButton
 
 LISTING_FORMATS = (("PDF", "pdf"), ("CSV", "csv"))
-
 
 class ClientListingDialog(QDialog):
 

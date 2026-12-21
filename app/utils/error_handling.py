@@ -47,9 +47,8 @@ _pause_filter = _PauseFilter()
 
 
 def pause_logging(paused: bool):
-    """Silences DEBUG and INFO logging — pos.log and the Logs panel alike,
-    from every thread warnings and errors are still logged so failures
-    stay diagnosable."""
+    """Silences DEBUG and INFO logging, pos.log and the Logs panel alike,
+    from every thread warnings and errors are still logged."""
     if paused == _pause_filter.paused:
         return
     if paused:

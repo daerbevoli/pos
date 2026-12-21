@@ -188,7 +188,7 @@ def test_client_unique_fields_enforced_only_while_active(db_session):
     db_session.add(c1)
     db_session.commit()
 
-    # Same name, active — should violate the partial unique index.
+    # Same name, active, should violate the partial unique index.
     c2 = Client(name="Dup Client", vatNumber="VAT2", street="1 Main St", zip_code="1000", city="Brussels")
     db_session.add(c2)
     with pytest.raises(IntegrityError):

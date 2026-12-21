@@ -305,7 +305,6 @@ class XZReportService:
 
         sales = session.query(Sale).order_by(Sale.created_at.asc()).all()
         # Totals over the till sales only; the purge below still takes every
-        # sale — an invoiced one lives on in its Invoice row.
         totals = XZReportService.compute_totals(session, till_sales(sales))
 
         report_number = f"Z-{XZReportService.current_period_number(session):04d}"

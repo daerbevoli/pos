@@ -2,8 +2,6 @@
 Header badge that lights up when an ERROR or CRITICAL line is logged.
 Never blocks the cashier: it just sits in the header with a running count
 until someone taps it (MainWindow then opens Settings > Logs) to acknowledge.
-With no errors it stays in place as a blank, untappable box of the same fixed
-width, so the V-tabs beside it don't resize every time it fills or empties.
 """
 import logging
 

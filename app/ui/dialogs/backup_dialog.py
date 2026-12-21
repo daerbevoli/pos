@@ -72,7 +72,7 @@ class BackupPasswordDialog(QDialog):
         root = QVBoxLayout(self)
         warning = QLabel(
             "Write this password down and keep it somewhere safe, away from this PC.\n"
-            "Without it, the backups can't be restored on another PC — nobody can recover it.\n"
+            "Without it, the backups can't be restored on another PC.\n"
             "Changing it only affects new backups; older ones keep their old password.")
         warning.setWordWrap(True)
         root.addWidget(warning)
@@ -113,8 +113,7 @@ class BackupPasswordDialog(QDialog):
 
 
 def restart_app():
-    """Start a fresh POS process, then quit this one — after a restore every
-    screen still holds data read from the old database."""
+    """Start a fresh POS process."""
     args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
     lock = getattr(QApplication.instance(), "instance_lock", None)
     if lock is not None:

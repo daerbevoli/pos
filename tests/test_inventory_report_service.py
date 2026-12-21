@@ -13,18 +13,18 @@ def _make_product(session, **overrides):
     return ProductService.create(session, **data)
 
 
-def test_snapshot_lists_active_products_by_barcode_with_total(db_session):
-    _make_product(db_session, name="Bread", barcode="5400000000002", price=2.50, stock_quantity=-3)
-    _make_product(db_session, name="Apple", barcode="5400000000001", price=1.25, stock_quantity=40)
-    _make_product(db_session, name="Loose", price=0.50)
+def test_snapshot_lists_active_products_by_name_with_total(db_session):
+    _make_product(db_session, name="Bread", barcode="5400000000001", price=2.50, stock_quantity=-3)
+    _make_product(db_session, name="apple", barcode="5400000000002", price=1.25, stock_quantity=40)
+    _make_product(db_session, name="Banana", price=0.50)
     gone = _make_product(db_session, name="Gone", barcode="5400000000000", price=9.99)
     ProductService.deactivate(db_session, gone.id)
 
     snapshot = InventoryReportService.take_snapshot(db_session)
 
-    # Sorted by barcode; a product without one comes last with an empty ID.
+    # Sorted by name, ignoring case, whatever the barcode (empty if there is none).
     assert [(l.barcode, l.name, l.price) for l in snapshot.lines] == [
-        ("5400000000001", "Apple", 1.25), ("5400000000002", "Bread", 2.50), ("", "Loose", 0.50),
+        ("5400000000002", "apple", 1.25), ("", "Banana", 0.50), ("5400000000001", "Bread", 2.50),
     ]
     # Every product counts as one, whatever its stock.
     assert snapshot.total == 4.25
@@ -67,8 +67,8 @@ def test_write_csv_has_columns_rows_and_totals(db_session, tmp_path):
     assert rows == [
         ["Barcode", "Product", "VAT %", "Excl. VAT", "Price"],
         ["1001", "Apple", "21", "1.00", "1.21"],
-        ["1002", "Bread, white", "6", "2.00", "2.12"],
         ["1003", "Book", "0", "5.00", "5.00"],
+        ["1002", "Bread, white", "6", "2.00", "2.12"],
         ["", "Total", "", "8.00", "8.33"],
     ]
 
